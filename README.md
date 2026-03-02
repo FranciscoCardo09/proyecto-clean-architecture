@@ -1,6 +1,6 @@
-# Message Service — Clean Architecture (Quantex Team)
+# Message Service — Clean Architecture
 
-## Qué es Clean Architecture estilo Quantex
+## Qué es Clean Architecture
 
 Clean Architecture es un estilo de organizar el código en **círculos concéntricos** donde el centro es lo mas importante.
 
