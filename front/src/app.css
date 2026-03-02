@@ -1,0 +1,45 @@
+:root {
+  --accent: #0093AC;
+  --bg-dark: #171717;
+  --bg-input: #303642;
+  --bg-panel: #2A2C2F;
+  --border-color: #3A3C40;
+  --bubble-received: #313640;
+  --bubble-sent-start: #0093AC;
+  --bubble-sent-end: #006E82;
+  --text-primary: #FFFFFF;
+  --text-secondary: #8B8D91;
+  --text-muted: #6B6D71;
+  --unread-badge: #0093AC;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: 'Inter', sans-serif;
+  background: var(--bg-dark);
+  color: var(--text-primary);
+  height: 100vh;
+  overflow: hidden;
+}
+
+#app {
+  height: 100vh;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-color);
+  border-radius: 3px;
+}
