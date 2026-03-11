@@ -1,41 +1,54 @@
 package message
 
 import (
-	"errors"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 )
 
-var (
-	ErrEmptyAuthor     = errors.New("author cannot be empty")
-	ErrEmptyText       = errors.New("text cannot be empty")
-	ErrMessageNotFound = errors.New("message not found")
-)
-
 type Message struct {
-	ID        string
-	Author    string
-	Text      string
-	Timestamp time.Time
+	ID                string
+	SenderID          string
+	ConversationID    string
+	SeqID             int64
+	Text              string
+	Timestamp         time.Time
+	Deleted           bool
+	ReplyToID         string
+	Forwarded         bool
+	ForwardedFromName string
+	Pinned            bool
+	PinnedBy          string
+	Reactions         map[string][]string
+	Edited            bool
+	EditedAt          time.Time
 }
 
-func NewMessage(author, text string) (Message, error) {
-	author = strings.TrimSpace(author)
+func NewMessage(senderID, conversationID, text string) (Message, error) {
 	text = strings.TrimSpace(text)
 
-	if author == "" {
-		return Message{}, ErrEmptyAuthor
+	if senderID == "" {
+		return Message{}, ErrEmptySender
 	}
 	if text == "" {
 		return Message{}, ErrEmptyText
 	}
 
 	return Message{
-		ID:        uuid.New().String(),
-		Author:    author,
-		Text:      text,
-		Timestamp: time.Now(),
+		ID:             uuid.New().String(),
+		SenderID:       senderID,
+		ConversationID: conversationID,
+		Text:           text,
+		Timestamp:      time.Now(),
 	}, nil
+}
+
+func NewReplyMessage(senderID, conversationID, text, replyToID string) (Message, error) {
+	msg, err := NewMessage(senderID, conversationID, text)
+	if err != nil {
+		return Message{}, err
+	}
+	msg.ReplyToID = replyToID
+	return msg, nil
 }

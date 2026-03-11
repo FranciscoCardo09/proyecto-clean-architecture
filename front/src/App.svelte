@@ -9,14 +9,9 @@
 
   onMount(() => {
     if (chatStore.currentUser) {
-      chatStore.startPolling();
-    }
-    return () => chatStore.stopPolling();
-  });
-
-  $effect(() => {
-    if (chatStore.currentUser) {
-      chatStore.startPolling();
+      chatStore.connectWS();
+      chatStore.loadUsers();
+      chatStore.loadConversations();
     }
   });
 </script>

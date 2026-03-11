@@ -6,7 +6,7 @@
   function submit(e) {
     e.preventDefault();
     if (name.trim()) {
-      chatStore.setUser(name.trim());
+      chatStore.register(name.trim());
     }
   }
 </script>
@@ -14,13 +14,16 @@
 <div class="overlay">
   <form class="card" onsubmit={submit}>
     <h1>Quantex Chat</h1>
-    <p>Ingresá tu nombre para comenzar</p>
+    <p>Ingresa tu nombre para comenzar</p>
     <input
       type="text"
       placeholder="Tu nombre..."
       bind:value={name}
       autofocus
     />
+    {#if chatStore.error}
+      <span class="error">{chatStore.error}</span>
+    {/if}
     <button type="submit" disabled={!name.trim()}>Entrar al chat</button>
   </form>
 </div>
@@ -86,5 +89,10 @@
   button:disabled {
     opacity: 0.5;
     cursor: not-allowed;
+  }
+
+  .error {
+    color: #ff6b6b;
+    font-size: 13px;
   }
 </style>

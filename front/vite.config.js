@@ -6,7 +6,11 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      '/messages': 'http://localhost:8080'
+      '/users': 'http://localhost:8080',
+      '/conversations': 'http://localhost:8080',
+      '/groups': 'http://localhost:8080',
+      '/messages': 'http://localhost:8080',
+      '/ws': { target: 'http://localhost:8080', ws: true }
     }
   }
 });
