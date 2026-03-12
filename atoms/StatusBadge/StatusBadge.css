@@ -1,0 +1,11 @@
+/* === Atom: StatusBadge === */
+.status-badge { display: inline-block; flex-shrink: 0; border-radius: 50%; }
+.status-badge--sm  { width: 8px; height: 8px; }
+.status-badge--md  { width: 12px; height: 12px; border: 2px solid var(--color-fondo-panel); }
+.status-badge--online  { background: var(--color-estado-enlínea); }
+.status-badge--offline { background: var(--color-estado-desconectado); }
+.status-badge--private { background: var(--color-estado-privado); }
+
+/* Posicionamiento contextual: responsabilidad del padre (Avatar), no del átomo */
+.avatar .status-badge        { position: absolute; bottom: 0; right: 0; }
+.header-avatar .status-badge { position: absolute; bottom: 0; right: 0; }

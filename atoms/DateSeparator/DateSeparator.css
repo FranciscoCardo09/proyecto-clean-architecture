@@ -1,0 +1,8 @@
+/* === Atom: DateSeparator === */
+.date-row { display: flex; justify-content: center; width: 100%; padding: 4px 16px; box-sizing: border-box; }
+.date-badge { background: #FFFFFF0D; border-radius: 20px; padding: 3px 14px; font-size: 11px; color: var(--color-texto-secundario); }
+
+/* Unread divider */
+.unread-divider { display: flex; align-items: center; gap: 8px; padding: 8px 16px; margin: 8px 0; }
+.unread-divider::before, .unread-divider::after { content: ''; flex: 1; height: 1px; background: var(--color-acento); opacity: 0.4; }
+.unread-divider-label { font-size: 11px; color: var(--color-acento); font-weight: 500; white-space: nowrap; padding: 2px 8px; background: rgba(0, 147, 172, 0.12); border-radius: 10px; }

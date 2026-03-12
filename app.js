@@ -488,9 +488,7 @@ function renderChatItem(chat) {
   if (chat.type === 'private') {
     return `
       <div class="chat-item ${isActive ? 'active' : ''}" data-chat-id="${chat.id}">
-        <div class="avatar avatar-private">
-          <i data-lucide="lock"></i>
-        </div>
+        ${createAvatar(chat)}
         <div class="chat-info">
           <div class="chat-top-row">
             <div class="chat-name" style="display:flex;align-items:center;gap:5px;">${chat.name}</div>
@@ -516,12 +514,10 @@ function renderChatItem(chat) {
   } else {
     const muteIconHTML = chat.muted ? `<svg class="chat-muted-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.73 21a2 2 0 0 1-3.46 0"/><path d="M18.63 13A17.89 17.89 0 0 1 18 8"/><path d="M6.26 6.26A5.86 5.86 0 0 0 6 8c0 7-3 9-3 9h14"/><path d="M18 8a6 6 0 0 0-9.33-5"/><line x1="2" y1="2" x2="22" y2="22"/></svg>` : '';
     const pinnedIconHTML = chat.pinned ? `<svg class="chat-pinned-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="17" x2="12" y2="22"/><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"/></svg>` : '';
-    let badgeHTML = '';
-    if (chat.manualUnread && !(chat.unread > 0)) {
-      badgeHTML = `<span class="badge${chat.muted ? ' badge-muted' : ''}"></span>`;
-    } else if (chat.unread > 0) {
-      badgeHTML = `<span class="badge${chat.muted ? ' badge-muted' : ''}">${chat.unread > 99 ? '+99' : chat.unread}</span>`;
-    }
+    const badgeHTML = createUnreadBadge(chat.unread, {
+      muted: chat.muted,
+      dot: !!(chat.manualUnread && !(chat.unread > 0))
+    });
     bottomContent = `
       <span class="chat-message-preview">${chat.lastMessage ? (chat.lastMessage.startsWith('↪ ') ? '<span class="forwarded-prefix">↪</span> ' + chat.lastMessage.slice(2) : chat.lastMessage) : ''}</span>
       <div class="chat-bottom-right">${pinnedIconHTML}${muteIconHTML}${badgeHTML}</div>
@@ -530,10 +526,7 @@ function renderChatItem(chat) {
 
   return `
     <div class="chat-item ${isActive ? 'active' : ''}" data-chat-id="${chat.id}">
-      <div class="avatar" style="background:${chat.avatar.color}">
-        <span class="avatar-initials">${chat.avatar.text}</span>
-        <span class="status-dot ${chat.status === 'online' ? 'online' : 'offline'}"></span>
-      </div>
+      ${createAvatar(chat)}
       <div class="chat-info">
         <div class="chat-top-row">
           <span class="chat-name ${(chat.unread > 0 || chat.manualUnread) ? 'unread' : ''}">${chat.name}</span>
@@ -609,24 +602,14 @@ function renderChatHeader() {
   if (!activeChat) return;
   const isPrivate = activeChat.type === 'private';
 
-  let avatarHTML = '';
-  if (isPrivate) {
-    avatarHTML = `<div class="header-avatar-private"><i data-lucide="lock"></i></div>`;
-  } else {
-    avatarHTML = `
-      <div class="header-avatar" style="background:${activeChat.avatar.color}">
-        <span class="avatar-initials">${activeChat.avatar.text}</span>
-        <span class="status-dot ${activeChat.status === 'online' ? 'online' : 'offline'}" style="border-color:#2A2C2F;"></span>
-      </div>
-    `;
-  }
+  const avatarHTML = createAvatar(activeChat, { size: 'header' });
 
   let statusHTML = '';
   if (isPrivate) {
     const count = activeChat.participants ? activeChat.participants.length : 0;
-    statusHTML = `<span class="header-status-dot" style="background:${activeChat.statusColor}"></span><span>${count} participantes</span>`;
+    statusHTML = `${createStatusBadge('private')}<span>${count} participantes</span>`;
   } else {
-    statusHTML = `<span class="header-status-dot" style="background:${activeChat.statusColor}"></span><span>${activeChat.statusText}</span>`;
+    statusHTML = `${createStatusBadge(activeChat.status)}<span>${activeChat.statusText}</span>`;
   }
 
   chatHeader.className = `chat-header ${isPrivate ? 'private' : ''}`;
@@ -701,14 +684,12 @@ function highlightText(text, term) {
 function renderMessages() {
   if (!activeChat) return;
 
-  let html = `<div class="date-row"><span class="date-badge">Hoy</span></div>`;
+  let html = createDateSeparator('Hoy');
 
   activeChat.messages.forEach(msg => {
     // Insert unread divider before first unread message
     if (activeChat.firstUnreadMsgId && msg.id === activeChat.firstUnreadMsgId) {
-      html += `<div class="unread-divider">
-        <span class="unread-divider-label">${activeChat.unread} mensaje${activeChat.unread !== 1 ? 's' : ''} no leído${activeChat.unread !== 1 ? 's' : ''}</span>
-      </div>`;
+      html += createUnreadDivider(activeChat.unread);
     }
 
     const isSelected = selectionMode && selectedMsgIds.has(msg.id);
@@ -767,12 +748,6 @@ function renderMessages() {
         </div>
       `;
     } else {
-      let statusIcon = '';
-      let statusClass = '';
-      if (msg.status === 'sent') { statusIcon = '<i data-lucide="check"></i>'; statusClass = 'status-sent'; }
-      else if (msg.status === 'delivered') { statusIcon = '<i data-lucide="check-check"></i>'; statusClass = 'status-delivered'; }
-      else if (msg.status === 'read') { statusIcon = '<i data-lucide="check-check"></i>'; statusClass = 'status-read'; }
-
       if (msg.deletedForAll) {
         html += `
           <div class="message-row sent${selClass}${selectedClass}" id="msg-${msg.id}" data-msg-id="${msg.id}" ${onClickRow}>
@@ -800,7 +775,7 @@ function renderMessages() {
               <span class="bubble-text">${highlightText(msg.text, chatSearchTerm)}<span class="bubble-spacer"></span></span>
               <div class="bubble-meta bubble-meta-abs">
                 <span class="bubble-time">${msg.time}</span>
-                <span class="bubble-status ${statusClass}">${statusIcon}</span>
+                ${createMessageStatus(msg.status)}
               </div>
             </div>
             <button class="msg-menu-btn sent" onclick="showMsgContextMenu(event, '${msg.id}')"><i data-lucide="chevron-down"></i></button>

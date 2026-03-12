@@ -1,0 +1,6 @@
+/* === Atom: MessageStatus === */
+.bubble-status { font-size: 9px; line-height: 1; display: flex; align-items: center; }
+.bubble-status.status-sent      { color: #FFFFFF55; }
+.bubble-status.status-delivered { color: #FFFFFF55; }
+.bubble-status.status-read      { color: #7DD3FC; }
+.bubble-status svg { width: 11px !important; height: 11px !important; stroke-width: 2.5; }
