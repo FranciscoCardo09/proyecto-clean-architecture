@@ -101,7 +101,7 @@ El usuario abre el chat y solo se marcan como leidos los mensajes que realmente 
 
 ### Debounce
 
-Si el usuario scrollea por 60 mensajes, no se envian 60 actualizaciones. El cliente espera un intervalo (por ejemplo 300-500ms) despues del ultimo cambio de scroll antes de enviar una sola actualizacion con el numero de secuencia mas alto que fue visible. Si durante ese intervalo aparecen mas mensajes, se reinicia la espera.
+Si el usuario scrollea por 60 mensajes, no se envian 60 actualizaciones. El cliente espera 800ms despues del ultimo mensaje visible antes de enviar una sola actualizacion con el numero de secuencia mas alto que fue visible. Si durante ese intervalo aparecen mas mensajes, se reinicia la espera.
 
 ### El cursor siempre avanza al punto mas bajo
 
@@ -408,7 +408,7 @@ Cualquier mensaje de una conversacion puede ser fijado para que sea facil de enc
 
 ### Fijar y desfijar
 
-Cualquier participante de la conversacion puede fijar o desfijar un mensaje. No hay limite de mensajes fijados por conversacion (aunque en la practica rara vez se fijan mas de unos pocos).
+Cualquier participante de la conversacion puede fijar o desfijar un mensaje. Hay un limite de 20 mensajes fijados por conversacion. Al fijar se puede elegir la duracion: 12 horas, 24 horas, 7 dias, 30 dias o permanente (por defecto).
 
 ### Notificacion en tiempo real
 
@@ -434,11 +434,24 @@ El mensaje se puede editar durante los primeros 10 minutos despues de su envio. 
 
 - Solo el emisor puede editar su propio mensaje.
 - Un mensaje eliminado (borrado logico / tombstone) no se puede editar.
-- La edicion reemplaza el texto completo del mensaje. No se guarda historial de versiones.
+- La edicion reemplaza el texto visible, pero el texto original queda guardado en el historial.
+
+### Historial visible de edicion
+
+Cuando un mensaje es editado, la burbuja muestra ambos textos completos de forma permanente:
+
+- Bloque superior: **Anterior** (texto original completo).
+- Bloque inferior: **Edicion** (texto nuevo completo).
+
+Esto garantiza que ningun participante pueda alegar que el contenido fue cambiado sin evidencia. En el contexto de una plataforma financiera, la trazabilidad del contenido es un requisito, no una opcion.
+
+Ejemplo:
+- Anterior: `confirmo el pago de $500`
+- Edicion: `confirmo el pago de $5000`
 
 ### Indicador visual
 
-Despues de una edicion, el mensaje muestra una etiqueta "Editado" para que los demas participantes sepan que el contenido fue modificado. La etiqueta no incluye la hora de edicion ni el texto anterior.
+El bloque de anterior/edicion es el indicador en si. No se agrega una etiqueta adicional de "Editado" ya que el historial visible hace explicita la modificacion.
 
 ### Interaccion con el resto del sistema
 
@@ -470,7 +483,7 @@ El efecto es similar al de WhatsApp o Telegram: una serie de mensajes del mismo 
 La agrupacion es puramente visual. No afecta secuencias, cursores, estados ni ningun dato almacenado. Se calcula al momento de renderizar en el cliente.
 
 
-### CONCIDERACIONES
+### CONSIDERACIONES (notas originales de diseño — ya integradas en documentación)
 
 - Relojito, no mostrar un tick de una, sino mostrar el relojito un rato chiquito
 - Punto 5, menos front, mas back

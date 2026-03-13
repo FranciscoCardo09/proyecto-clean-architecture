@@ -1,70 +1,91 @@
-# Fase 13 — Mensajes Fijados (Pinning)
+# Fase 13 — Mensajes Fijados
 
-## Objetivo de la fase
+## Objetivo
 
-Permitir que los participantes de una conversación fijen mensajes relevantes para acceso rápido. Los mensajes fijados son accesibles desde un panel dedicado sin necesidad de buscar en el historial.
+Permitir que cualquier participante de una conversación fije mensajes relevantes para acceso rápido. Los mensajes fijados se muestran en un panel dedicado accesible desde el encabezado del chat, con opción de expiración automática y actualización en tiempo real para todos los participantes.
 
 ## Estado: Incompleto
 
-## Tareas
+## Dependencias: Fase 3 (mensajes), Fase 9 (grupos)
 
-- [ ] **Campo `Pinned bool` en la entidad `Message`**
-  - Descripción: agregar el campo. `false` por defecto. El fijado es un toggle: fijar dos veces un mensaje lo desfija.
-  - Criterios de aceptación: después de `PinMessage(msgID)`, `msg.Pinned = true`. Después de `UnpinMessage(msgID)`, `msg.Pinned = false`. No afecta `seq_id` ni estado.
-  - Dependencias: Fase 2.
+---
 
-- [ ] **`ChatService.PinMessage(userID, messageID string) error` y `UnpinMessage`**
-  - Descripción: `PinMessage` carga el mensaje, verifica que el usuario es participante de la conversación, asigna `Pinned = true` y guarda. `UnpinMessage` hace lo mismo con `Pinned = false`.
-  - Criterios de aceptación: un no-participante no puede fijar mensajes (error de autorización). Fijar un mensaje ya fijado es idempotente (devuelve nil).
-  - Dependencias: MessageRepository.GetByID, MessageRepository.Update, ConversationRepository.
+## Comportamiento del sistema
 
-- [ ] **Endpoints REST de pinning**
-  - Descripción: `POST /messages/{id}/pin` y `DELETE /messages/{id}/pin`.
-  - Criterios de aceptación: `POST /pin` devuelve 200 con el mensaje actualizado. `DELETE /pin` devuelve 200. Ambos notifican via WS. Sólo participantes pueden operar.
-  - Dependencias: ChatService.PinMessage/UnpinMessage, Notifier.
+### 1. Fijar un mensaje
 
-- [ ] **Endpoint `GET /conversations/{id}/pinned`**
-  - Descripción: devuelve todos los mensajes con `Pinned = true` de la conversación, ordenados por `seq_id` descendente.
-  - Criterios de aceptación: solo accesible para participantes de la conversación. Incluye tombstones (mensajes eliminados que estaban fijados).
-  - Dependencias: MessageRepository (nuevo método o filtro en GetByConversation).
+Un participante puede fijar cualquier mensaje de la conversación enviando una solicitud con una expiración opcional. Las opciones de expiración válidas son: `12h`, `24h`, `7d`, `30d` o `permanent` (constante `MaxPins = 20`). Si no se especifica expiración, se asume `permanent`. Al fijar, todos los participantes reciben el evento WebSocket `message_pinned` en tiempo real. El servicio expone `Caso de uso (`app/`).PinMessage(userID, convID, msgID, expiry string) error`.
 
-- [ ] **Notificación `message_pinned` via WebSocket**
-  - Descripción: al fijar o desfijar, todos los participantes reciben `{"type": "message_pinned", "message_id": "...", "pinned": true/false, "pinned_by": "pedro"}`.
-  - Criterios de aceptación: Juan fija un mensaje. Pedro ve actualizado su panel de fijados en tiempo real sin recargar.
-  - Dependencias: Notifier.NotifyMessagePinned.
+Los campos involucrados en `Message` son: `Pinned bool`, `PinnedAt *time.Time`, `PinnedBy string` y `PinExpiry *time.Time` (nulo cuando es permanente).
 
-- [ ] **Frontend: panel de mensajes fijados**
-  - Descripción: panel lateral o modal accesible desde el header del chat. Lista los mensajes fijados. Cada entrada tiene botón para ir al mensaje y botón para desfijar.
-  - Criterios de aceptación: tocar "ir al mensaje" hace scroll hasta el elemento en el chat. La lista se actualiza en tiempo real al recibir `message_pinned`.
-  - Dependencias: `GET /conversations/{id}/pinned`, WS message_pinned.
+Fijar un mensaje que ya está fijado es idempotente: actualiza `PinExpiry` si cambió, pero no genera error.
 
-## Posibles errores en esta fase
+No se pueden fijar mensajes eliminados (tombstones). Si el mensaje tiene estado eliminado, la operación es rechazada con un error de dominio explícito.
 
-1. **`GetPinned` no implementado en el repositorio**: el endpoint llama `GetByConversation` y filtra en memoria en el servicio (ineficiente).
-2. **Panel no actualizado al recibir `message_pinned`**: el usuario tiene el panel abierto y no ve el cambio hasta que lo cierra y lo reabre.
-3. **Scroll a mensaje fijado fuera del DOM**: el mensaje está en una parte del historial que no está cargada.
-4. **Fijar mensaje eliminado (tombstone)**: el endpoint de pin no verifica `Deleted = true`.
+### 2. Desfijar un mensaje
 
-## Soluciones propuestas
+Cualquier participante puede desfijar cualquier mensaje fijado de la conversación antes de que expire. Al desfijar, todos los participantes reciben el evento WebSocket `message_unpinned` en tiempo real.
 
-1. Agregar `GetPinned(conversationID string) ([]Message, error)` al `MessageRepository` o implementar el filtro en el método existente. Preferir query dedicada sobre filtro en memoria.
-2. El handler de `message_pinned` en el frontend llama a `refreshPinnedMessages()` si el panel está abierto.
-3. Al tocar el botón en el panel, primero intentar scroll a `[data-seq-id="${msg.seq_id}"]`. Si no está en el DOM, cargar el contexto alrededor de ese seq_id y luego scrollear.
-4. En `PinMessage`, verificar `if msg.Deleted { return ErrMessageDeleted }`. No permitir fijar tombstones.
+### 3. Consultar mensajes fijados
 
-## Errores de seguridad, límites y abuso (pendiente)
+El endpoint `GET /conversations/{id}/pinned` devuelve todos los mensajes con `Pinned = true` en la conversación, ordenados por `PinnedAt` descendente. El endpoint filtra mensajes con `PinExpiry` ya vencido aunque el job de limpieza no haya corrido aún. Solo los participantes pueden acceder a esta lista; un no-participante recibe `ErrForbidden`.
 
-1. **Fijado sin permisos**: permitir pin/unpin a usuarios sin rol habilitado.
-2. **Abuso de fijados**: no limitar cantidad de mensajes fijados por conversación.
-3. **Referencia inválida**: fijar mensajes borrados o de otra conversación.
-4. **Inconsistencia de estado**: condiciones de carrera en operaciones concurrentes.
-5. **Sin trazabilidad administrativa**: no registrar quién fijó/desfijó y cuándo.
+### 4. Expiración automática de pins
+
+El job `RunPinExpirationJob` corre cada 5 minutos y evalúa si hay pins con `PinExpiry` vencido. Los pins expirados reciben `Pinned = false` y se notifica a todos los participantes de la conversación con la razón de la remoción. La granularidad de 5 minutos es aceptable; un pin puede permanecer activo hasta 5 minutos después de su `PinExpiry`.
+
+### 5. Contrato de la API
+
+`POST /conversations/{id}/messages/{msgID}/pin → 200` — body:
+```json
+{ "expiry": "24h" }
+```
+
+`GET /conversations/{id}/pinned → 200` — respuesta por elemento:
+```json
+{ "message_id": "uuid", "pinned_by": "uuid", "pinned_at": "2026-03-13T10:00:00Z", "pin_expiry": null }
+```
+
+`DELETE /conversations/{id}/messages/{msgID}/pin → 200` — sin body.
+
+---
+
+## Reglas de negocio
+
+- Solo los participantes de la conversación pueden fijar o desfijar mensajes; los demás reciben `ErrForbidden` (HTTP 403).
+- El máximo de mensajes fijados por conversación es `MaxPins = 20`. Fijar el mensaje número 21 devuelve `ErrPinLimitReached` (HTTP 409).
+- Si no se especifica expiración, el valor por defecto es `permanent` y `PinExpiry` queda en nulo.
+- Los valores válidos de expiración son: `12h`, `24h`, `7d`, `30d`, `permanent`.
+- Los mensajes fijados siempre conservan su texto completo; el historial es inmutable y no hay tombstones que afecten el contenido del pin.
+- Fijar un mensaje no modifica su `seq_id` ni el estado de lectura de la conversación.
+- `RunPinExpirationJob` no se lanza más de una vez cada 5 minutos.
+- Un no-participante que intente fijar o desfijar recibe `ErrForbidden` (HTTP 403); un mensaje inexistente devuelve `ErrNotFound` (HTTP 404).
+
+---
+
+## Frontend
+
+La implementación en el cliente utiliza una arquitectura **Vanilla JS** (Proyecto *Chat-Quantex*), prescindiendo de frameworks como Svelte o React.
+
+**Estructura y Flujo:**
+- **`app.js`**: Componente central que aloja el estado global y la lógica de la aplicación.
+- **Componentes (`atoms/` y `molecules/`)**: Funciones generadoras de strings HTML (ej. `createAvatar()`, `createMessageBubble()`, `createInputBar()`).
+- **Renderizado**: Se actualiza el DOM directamente inyectando los *string templates* mediante `innerHTML` o `insertAdjacentHTML`.
+- **Estilos**: Archivos `.css` asociados a cada componente en su respectiva carpeta.
+
+**Manejo de Datos de esta Fase:**
+- `app.js` captura eventos a través de Event Listeners directos.
+- Al procesar la respuesta del servidor o WebSocket, se reconstruyen partes de la UI llamando a las funciones `createX()` correspondientes sin Virtual DOM.
 
 ## Definition of Done
 
-- [ ] `GET /conversations/{id}/pinned` devuelve solo mensajes fijados.
-- [ ] Fijar y desfijar notifica a todos los participantes en tiempo real.
-- [ ] El panel de fijados se actualiza en tiempo real.
-- [ ] Tocar un mensaje fijado hace scroll al mensaje en el historial.
-- [ ] No se pueden fijar mensajes de otra conversación.
-- [ ] No se pueden fijar tombstones.
+- [ ] `POST /messages/{id}/pin` fija el mensaje y notifica a todos los participantes en tiempo real.
+- [ ] `DELETE /messages/{id}/pin` desfija el mensaje y notifica a todos los participantes en tiempo real.
+- [ ] `GET /conversations/{id}/pinned` devuelve solo mensajes fijados activos, ordenados por `PinnedAt` descendente.
+- [ ] Fijar el mensaje número 21 en una conversación devuelve 409.
+- [ ] No-participante recibe 403 en todas las operaciones de pin.
+- [ ] No se pueden fijar mensajes eliminados.
+- [ ] El job de expiración corre cada 5 minutos y elimina pins vencidos.
+- [ ] El panel de fijados se actualiza en tiempo real al recibir eventos WebSocket.
+- [ ] El botón "ir al mensaje" hace scroll hasta el mensaje en el historial.
+- [ ] Fijar un mensaje no modifica su `seq_id` ni el conteo de no leídos.

@@ -1,66 +1,82 @@
 # Fase 3 — Números de Secuencia
 
-## Objetivo de la fase
+## Objetivo
 
-Asignar a cada mensaje un número de secuencia incremental por conversación (`seq_id`). Este número es la base de los cursores de lectura y de todo el sistema de estados. Sin seq_ids ordenables, no es posible decir "leí hasta aquí".
-
-También define la base del orden consistente de conversaciones: la lista de chats debe ordenarse por actividad confirmada por servidor, no por reloj local del cliente.
+Cada mensaje en una conversación recibe un número de secuencia entero incremental (`seq_id`) asignado por el servidor en el momento de guardarlo. Este número es la fuente de verdad para el orden de los mensajes y la base del sistema de cursores de lectura y entrega. Sin `seq_id`, no es posible decir "leí hasta aquí" ni ordenar conversaciones por actividad real de servidor. Esta fase también define el criterio de ordenación de la lista de conversaciones: la más activa (mayor `seq_id` conocido) aparece primero.
 
 ## Estado: Incompleto
 
-## Tareas
+## Dependencias: Fase 2
 
-- [ ] **Campo `SeqID int64` en la entidad `Message`**
-  - Descripción: agregar el campo a la entidad. El constructor `NewMessage` no lo inicializa (queda en 0). El repositorio es quien lo asigna al guardar.
-  - Criterios de aceptación: `NewMessage(...)` devuelve un mensaje con `SeqID = 0`. Después de `Save`, el mensaje tiene `SeqID > 0`.
-  - Dependencias: Fase 2.
+---
 
-- [ ] **`MessageRepository.Save` asigna SeqID atómicamente**
-  - Descripción: al guardar un mensaje, el repositorio obtiene el máximo `seq_id` actual de la conversación, le suma 1, y guarda el mensaje con ese valor. Todo bajo mutex (memory) o transacción (SQL).
-  - Criterios de aceptación: dos mensajes guardados concurrentemente en la misma conversación reciben seq_ids distintos. El seq_id es monotónico (nunca decrece). `Save` devuelve el `Message` con el `SeqID` asignado.
-  - Dependencias: campo SeqID en Message.
+## Comportamiento del sistema
 
-- [ ] **Métodos adicionales en `MessageRepository`**
-  - Descripción: agregar `GetAfterSeq(conversationID string, afterSeq int64, limit int) ([]Message, error)` y `GetLastSeq(conversationID string) (int64, error)`.
-  - Criterios de aceptación: `GetAfterSeq("conv-1", 50, 10)` devuelve hasta 10 mensajes con `seq_id > 50`, ordenados ascendentemente. `GetLastSeq` devuelve 0 si la conversación no tiene mensajes.
-  - Dependencias: campo SeqID en Message.
+### 1. Asignación de seq_id al guardar un mensaje
 
-- [ ] **Regla de orden para lista de conversaciones**
-  - Descripción: la actividad reciente de una conversación se determina por último evento confirmado por servidor (último mensaje/confirmación relevante), no por timestamps de cliente.
-  - Criterios de aceptación: dos clientes distintos ven el mismo orden de conversaciones con la misma data de servidor.
-  - Dependencias: secuencias por conversación y servicio de listado.
+1. Cuando el repositorio guarda un mensaje, obtiene el mayor `seq_id` existente en esa conversación y asigna el siguiente entero.
+2. El primer mensaje de una conversación recibe `seq_id = 1`.
+3. La asignación ocurre dentro del mismo bloque de exclusión mutua (mutex o transacción) que el guardado, garantizando que dos mensajes concurrentes reciban valores distintos.
+4. El constructor del mensaje no asigna `seq_id`; ese campo queda en 0 hasta que el repositorio lo persiste.
+5. El repositorio devuelve el mensaje ya con su `seq_id` asignado.
 
-- [ ] **Actualizar implementación memory de `MessageRepository`**
-  - Descripción: proteger la asignación de `seq_id` con el mutex existente. Implementar `GetAfterSeq` y `GetLastSeq` en memoria.
-  - Criterios de aceptación: los tests de concurrencia no producen seq_ids duplicados en la misma conversación.
-  - Dependencias: interfaz actualizada.
+### 2. Consulta de mensajes por secuencia
 
-## Posibles errores en esta fase
+1. El cliente puede solicitar mensajes a partir de un `seq_id` dado: "dame todos los mensajes con `seq_id` mayor que N".
+2. Con `after_seq = 0` se obtienen todos los mensajes de la conversación.
+3. Los mensajes se devuelven ordenados por `seq_id` ascendente.
+4. Si no hay mensajes con `seq_id > N`, se devuelve una lista vacía.
 
-1. **SeqID global en vez de por conversación**: si se usa un contador global, dos conversaciones comparten el espacio de seq_ids y los cursores calculan mal el estado.
-2. **Asignación de SeqID fuera del repositorio**: si el servicio o el handler asignan el seq_id, no está protegido por el mutex del repositorio, pudiendo duplicar.
-3. **GetAfterSeq con orden incorrecto**: devolver mensajes en orden descendente o sin orden definido.
-4. **SeqID de tombstone reutilizado**: al soft-delete, no incrementar el contador next_seq con el ID del mensaje eliminado. Los tombstones deben conservar su seq_id original.
+### 3. Consulta del último seq_id de una conversación
 
-## Soluciones propuestas
+1. El servidor expone la posibilidad de consultar cuál es el `seq_id` más alto en una conversación.
+2. Si la conversación no tiene mensajes, el resultado es 0 (no un error).
 
-1. Mantener `seqCounters map[string]int64` (conversationID → último seq asignado) en el repositorio. Nunca compartir este contador entre conversaciones.
-2. La asignación de seq_id es responsabilidad **exclusiva** del repositorio, dentro del lock. Documentarlo en la interfaz con un comentario.
-3. `GetAfterSeq` ordena por `seq_id ASC` antes de retornar. Test explícito que verifica el orden.
-4. Los tombstones conservan su seq_id original. El soft-delete no altera el seq_id ni el contador. Solo cambia `Deleted = true`.
+### 4. Orden de la lista de conversaciones
 
-## Errores de seguridad, límites y abuso (pendiente)
+1. La lista de conversaciones se ordena por el `seq_id` más alto conocido de cada conversación, en orden descendente (la más reciente primero).
+2. El criterio de orden es el último evento confirmado por el servidor, no el reloj local del cliente.
+3. Dos clientes distintos con los mismos datos del servidor deben ver el mismo orden.
 
-1. **Manipulación de orden**: permitir `seq_id` controlado por cliente.
-2. **Condiciones de carrera**: generar secuencias duplicadas bajo concurrencia.
-3. **Replays**: aceptar reintentos sin idempotencia y duplicar mensajes.
-4. **Falta de límites de volumen**: permitir ráfagas que desbordan memoria.
-5. **Sin auditoría de colisiones**: no registrar conflictos de secuencia.
+### 5. Comportamiento con mensajes soft-deleted
+
+1. Cuando un mensaje se marca como eliminado (soft-delete), su `seq_id` original se conserva.
+2. El contador de secuencias no se altera: el siguiente mensaje sigue desde donde estaba.
+3. El hueco en la secuencia es intencional y esperado.
+
+---
+
+## Reglas de negocio
+
+- Los `seq_id` son por conversación: dos conversaciones distintas tienen sus propios contadores independientes comenzando en 1.
+- Los `seq_id` son monotónicamente crecientes y nunca se reutilizan, incluso si un mensaje es eliminado.
+- El `seq_id` nunca retrocede; una vez asignado, es permanente.
+- La asignación de `seq_id` es responsabilidad exclusiva del repositorio; el servicio y el handler no deben asignarlo.
+- `GetLastSeq` en una conversación sin mensajes devuelve 0, no un error.
+- Los mensajes eliminados (tombstones) conservan su `seq_id` original sin modificación.
+
+---
+
+## Frontend
+
+La implementación en el cliente utiliza una arquitectura **Vanilla JS** (Proyecto *Chat-Quantex*), prescindiendo de frameworks como Svelte o React.
+
+**Estructura y Flujo:**
+- **`app.js`**: Componente central que aloja el estado global y la lógica de la aplicación.
+- **Componentes (`atoms/` y `molecules/`)**: Funciones generadoras de strings HTML (ej. `createAvatar()`, `createMessageBubble()`, `createInputBar()`).
+- **Renderizado**: Se actualiza el DOM directamente inyectando los *string templates* mediante `innerHTML` o `insertAdjacentHTML`.
+- **Estilos**: Archivos `.css` asociados a cada componente en su respectiva carpeta.
+
+**Manejo de Datos de esta Fase:**
+- `app.js` captura eventos a través de Event Listeners directos.
+- Al procesar la respuesta del servidor o WebSocket, se reconstruyen partes de la UI llamando a las funciones `createX()` correspondientes sin Virtual DOM.
 
 ## Definition of Done
 
-- [ ] Dos goroutines guardando mensajes concurrentemente en la misma conversación nunca producen seq_ids duplicados.
-- [ ] `GetAfterSeq("conv-x", 0, 100)` devuelve todos los mensajes ordenados por seq_id ASC.
-- [ ] `GetLastSeq("conv-vacía")` devuelve 0, no error.
-- [ ] El seq_id de un tombstone no cambia después del soft-delete.
-- [ ] Tests de concurrencia para la asignación atómica.
+- [ ] El primer mensaje de cualquier conversación recibe `seq_id = 1`.
+- [ ] Dos goroutines guardando mensajes concurrentemente en la misma conversación nunca producen `seq_id` duplicados.
+- [ ] `GetAfterSeq(convId, 0, 100)` devuelve todos los mensajes ordenados por `seq_id` ascendente.
+- [ ] `GetLastSeq` en una conversación vacía devuelve 0, no error.
+- [ ] El `seq_id` de un mensaje soft-deleted no cambia después de la eliminación.
+- [ ] Los contadores de secuencia son independientes por conversación.
+- [ ] Tests de concurrencia para la asignación atómica de `seq_id` pasan sin fallos.

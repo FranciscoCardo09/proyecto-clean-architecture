@@ -1,74 +1,87 @@
 # Fase 2 — Conversaciones 1:1
 
-## Objetivo de la fase
+## Objetivo
 
-Agregar la entidad `Conversation` que vincula a dos usuarios en un chat. Migrar el modelo de `Message` para que use `SenderID` (referencia a User) en vez de `Author` (string libre) y lo vincule a una conversación. Definir historial inmutable sin borrado destructivo por usuario final.
+Esta fase introduce la entidad `Conversation` que vincula a dos usuarios en un canal de mensajes. Define las reglas de creación idempotente (una conversación entre A y B es única, sin importar quién la crea o cuántas veces), el modelo de acceso (cada usuario solo ve sus propias conversaciones) y la inmutabilidad del historial (los mensajes no pueden eliminarse de forma destructiva). Es la base sobre la que se construyen todas las fases de mensajería.
 
 ## Estado: Incompleto
 
-## Tareas
+## Dependencias: Fase 1
 
-- [ ] **Entidad `Conversation` en domain**
-  - Descripción: crear `domain/conversation/conversation.go` con `ID`, `Participant1`, `Participant2`. Constructor `NewConversation(p1, p2 string) (Conversation, error)` valida que los dos participantes sean distintos.
-  - Criterios de aceptación: `NewConversation("a", "a")` devuelve `ErrSameParticipants`. `NewConversation("a", "b")` devuelve Conversation con UUID.
-  - Dependencias: Fase 1.
+---
 
-- [ ] **Interfaz `ConversationRepository` en domain**
-  - Descripción: `Save`, `GetByParticipants(userID1, userID2 string)`, `GetByID`, `GetByUser(userID string)`.
-  - Criterios de aceptación: `GetByUser` devuelve todas las conversaciones donde userID es Participant1 o Participant2. La interfaz compila sin importar client.
-  - Dependencias: entidad Conversation.
+## Comportamiento del sistema
 
-- [ ] **Migración de `Message`: Author → SenderID + ConversationID**
-  - Descripción: cambiar `Author string` por `SenderID string` (referencia a User.ID). Agregar `ConversationID string`. El endpoint de mensajes devuelve `sender_name` calculado por el handler (no en la entidad de dominio).
-  - Criterios de aceptación: la entidad `Message` ya no tiene campo `Author`. El JSON de respuesta incluye `sender_name` calculado en el handler a partir de `UserRepository.GetByID`.
-  - Dependencias: entidad User, entidad Conversation.
+### 1. Crear una conversación
 
-- [ ] **Metadatos de origen de envío (auditoría)**
-  - Descripción: registrar metadatos mínimos del origen del mensaje (por ejemplo IP y contexto de cliente/sesión) para trazabilidad.
-  - Criterios de aceptación: cada mensaje nuevo queda asociado a metadatos de origen auditables. Estos datos no se exponen en la respuesta pública por defecto.
-  - Dependencias: capa de transporte + servicio de mensajes.
+1. El cliente envía una solicitud indicando los dos participantes: el usuario que inicia (tomado del header `X-User-ID`) y el usuario destinatario.
+2. El servidor verifica que los dos participantes son distintos.
+3. Si ya existe una conversación entre esos dos usuarios, el servidor la devuelve sin crear una nueva.
+4. Si no existe, el servidor crea la conversación con un UUID, guarda los dos participantes y devuelve 201.
+5. El servidor normaliza internamente el orden de los participantes al crear y buscar, de modo que A-B y B-A apunten al mismo registro.
 
-- [ ] **Historial inmutable de mensajes**
-  - Descripción: no exponer operación de borrado de mensajes para usuario final. Si se requiere desestimar contenido, usar marca visible (por ejemplo desestimado/tachado) sin eliminar el registro ni su orden conversacional.
-  - Criterios de aceptación: no existe endpoint de borrado destructivo para usuarios. La conversación conserva integridad de orden y trazabilidad.
-  - Dependencias: entidad Message.
+```json
+{ "id": "conv-uuid", "participant1": "uid-a", "participant2": "uid-b" }
+```
 
-- [ ] **Implementación en memoria de ConversationRepository**
-  - Descripción: `client/persistence/memory/conversation_repository.go`.
-  - Criterios de aceptación: `GetByParticipants("a", "b")` es equivalente a `GetByParticipants("b", "a")` (orden no importa). Si no existe, devuelve `ErrConversationNotFound`.
-  - Dependencias: interfaz ConversationRepository.
+### 2. Listar conversaciones de un usuario
 
-- [ ] **Endpoints REST de conversaciones**
-  - Descripción: `POST /conversations` (crea o devuelve existente), `GET /conversations?user_id=X`, `GET /conversations/{id}/messages`, `POST /conversations/{id}/messages`.
-  - Criterios de aceptación: `POST /conversations` es idempotente: si ya existe una conversación entre p1 y p2, la devuelve. No existe endpoint de borrado de mensaje para usuario final.
-  - Dependencias: implementaciones en memoria, ChatService.
+1. El cliente solicita la lista de conversaciones proporcionando su ID (por header o query param).
+2. El servidor devuelve únicamente las conversaciones en las que ese usuario es participante.
+3. Cada conversación en la lista incluye el nombre del otro participante y una vista previa del último mensaje (puede estar vacía si no hay mensajes aún).
 
-## Posibles errores en esta fase
+### 3. Leer mensajes de una conversación
 
-1. **Borrado destructivo expuesto al usuario**: permitir eliminación de mensajes rompe inmutabilidad y trazabilidad funcional.
-2. **GetByParticipants no simétrico**: `GetByParticipants("a", "b")` funciona pero `GetByParticipants("b", "a")` devuelve not found.
-3. **sender_name calculado en domain en vez del handler**: violación de la Dependency Rule si el dominio consulta el UserRepository para calcular nombres.
-4. **Crear conversación duplicada**: dos llamadas concurrentes a `POST /conversations` entre los mismos participantes crean dos conversaciones.
+1. El cliente solicita los mensajes de una conversación.
+2. El servidor verifica que el usuario que solicita (header `X-User-ID`) es participante de esa conversación.
+3. Si no es participante, el servidor responde con 403.
+4. Si es participante, el servidor devuelve la lista de mensajes ordenada por orden de llegada, cada uno con `sender_name` calculado en la capa de transporte (no en el dominio).
 
-## Soluciones propuestas
+### 4. Enviar un mensaje
 
-1. Eliminar operación de borrado para usuario final y usar marca visible de desestimado cuando aplique, preservando registro.
-2. En `GetByParticipants`, normalizar el orden: `min(p1,p2), max(p1,p2)` como clave de búsqueda.
-3. `sender_name` se resuelve en el handler REST: `user, _ := userRepo.GetByID(msg.SenderID)`. La entidad `Message` no sabe de usuarios.
-4. Mutex en `Save` de ConversationRepository que verifica existencia antes de insertar. O usar upsert semántico.
+1. El cliente envía el contenido del mensaje a una conversación específica.
+2. El servidor verifica que el remitente (header `X-User-ID`) es participante de la conversación.
+3. Si no es participante, el servidor responde con 403.
+4. El mensaje se almacena vinculado a la conversación y al remitente por ID.
 
-## Errores de seguridad, límites y abuso (pendiente)
+### 5. Historial inmutable
 
-1. **Acceso indebido a conversaciones**: permitir lectura/escritura sin validar membresía.
-2. **Creación abusiva de conversaciones**: no limitar frecuencia por usuario/IP.
-3. **Filtrado insuficiente de participantes**: aceptar IDs inválidos o duplicados.
-4. **Exposición de metadatos sensibles**: devolver más información de la necesaria.
-5. **Ausencia de trazabilidad**: no auditar altas, bajas o cambios de participantes.
+1. No existe endpoint de eliminación destructiva de mensajes para el usuario final.
+2. Si un mensaje debe ser desestimado visualmente, se marca con una bandera visible (por ejemplo "eliminado") pero el registro se conserva con su posición en el historial intacta.
+
+---
+
+## Reglas de negocio
+
+- Una conversación entre los usuarios A y B es única: crearla dos veces devuelve el mismo objeto.
+- Los dos participantes de una conversación deben ser distintos; no se puede crear una conversación consigo mismo.
+- Un usuario solo puede leer y escribir en conversaciones en las que participa.
+- El historial de mensajes es inmutable: no se expone borrado destructivo al usuario final.
+- El campo `sender_name` en la respuesta de mensajes se calcula en el handler, no en la entidad de dominio; el dominio solo almacena `sender_id`.
+- Si falta el header `X-User-ID` en endpoints que lo requieren, el servidor responde 400.
+
+---
+
+## Frontend
+
+La implementación en el cliente utiliza una arquitectura **Vanilla JS** (Proyecto *Chat-Quantex*), prescindiendo de frameworks como Svelte o React.
+
+**Estructura y Flujo:**
+- **`app.js`**: Componente central que aloja el estado global y la lógica de la aplicación.
+- **Componentes (`atoms/` y `molecules/`)**: Funciones generadoras de strings HTML (ej. `createAvatar()`, `createMessageBubble()`, `createInputBar()`).
+- **Renderizado**: Se actualiza el DOM directamente inyectando los *string templates* mediante `innerHTML` o `insertAdjacentHTML`.
+- **Estilos**: Archivos `.css` asociados a cada componente en su respectiva carpeta.
+
+**Manejo de Datos de esta Fase:**
+- `app.js` captura eventos a través de Event Listeners directos.
+- Al procesar la respuesta del servidor o WebSocket, se reconstruyen partes de la UI llamando a las funciones `createX()` correspondientes sin Virtual DOM.
 
 ## Definition of Done
 
-- [ ] `domain/` compila sin importar `client/`.
-- [ ] `POST /conversations` entre mismos participantes devuelve la misma conversación en llamadas repetidas.
-- [ ] No existe endpoint de borrado de mensajes para usuario final.
-- [ ] `GET /conversations/{id}/messages` incluye campo `sender_name` en la respuesta JSON.
-- [ ] Tests del repositorio en memoria: GetByParticipants simétrico e inmutabilidad del historial.
+- [ ] La capa `domain/` compila sin importar nada de `client/`.
+- [ ] `POST /conversations` entre los mismos participantes devuelve la misma conversación en llamadas repetidas (idempotencia).
+- [ ] `GetByParticipants` es simétrico: A-B y B-A devuelven la misma conversación.
+- [ ] No existe endpoint de borrado destructivo de mensajes para el usuario final.
+- [ ] `GET /conversations/{id}/messages` incluye el campo `sender_name` en cada mensaje de la respuesta.
+- [ ] Un usuario no participante recibe 403 al intentar leer mensajes de una conversación ajena.
+- [ ] Tests del repositorio en memoria pasan: simetría de `GetByParticipants` e inmutabilidad del historial.

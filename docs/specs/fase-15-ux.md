@@ -1,65 +1,66 @@
 # Fase 15 — Mejoras de UX
 
-## Objetivo de la fase
+## Objetivo
 
-Pulir la experiencia de usuario con mejoras visuales: agrupación de mensajes consecutivos, corrección del conteo de no leídos, ajustes de contraste y correcciones de z-index. Fase de cierre del MVP.
+Pulir la experiencia visual del chat con tres mejoras de presentación: un indicador de envío inmediato que evita el parpadeo, la agrupación visual de mensajes consecutivos del mismo emisor, y el ordenamiento del sidebar por actividad confirmada por el servidor. Estas mejoras son puramente de presentación y no requieren cambios en la lógica de negocio del backend.
 
 ## Estado: Incompleto
 
-## Tareas
+## Dependencias: Fase 3 (mensajes), Fase 6 (sidebar y conversaciones)
 
-- [ ] **Indicador visual de envío (emoji de reloj) con duración mínima**
-  - Descripción: al enviar un mensaje, mostrar de inmediato el estado `enviando` con emoji de reloj (o equivalente visual) durante un mínimo breve para evitar parpadeo.
-  - Criterios de aceptación: el reloj aparece siempre al enviar; su visibilidad mínima es `120-250 ms`; luego transiciona a estado confirmado sin saltos visuales.
-  - Dependencias: componente de burbuja de mensaje y flujo de confirmación de envío.
+---
 
-- [ ] **Agrupación visual de mensajes consecutivos**
-  - Descripción: los mensajes consecutivos del mismo emisor se renderizan sin nombre ni avatar en los secundarios del bloque. Solo el primer mensaje del bloque muestra el encabezado.
-  - Criterios de aceptación: Pedro envía 3 mensajes seguidos → el primero tiene nombre+avatar, los otros dos no. Si Juan interrumpe y Pedro envía otro, ese cuarto mensaje de Pedro muestra nombre+avatar de nuevo.
-  - Dependencias: `MessageBubble.svelte`, cálculo de `isGrouped` en `ChatArea.svelte`.
+## Comportamiento del sistema
 
-- [ ] **Corrección del unread count: excluir mensajes propios**
-  - Descripción: el conteo de no leídos para el usuario X en un grupo o conversación solo cuenta mensajes enviados por otros, no los propios de X.
-  - Criterios de aceptación: Pedro tiene 5 mensajes enviados y Juan tiene 3 en la conversación. El unread count de Pedro al abrir es 3 (solo los de Juan).
-  - Dependencias: `ChatService.ListConversationsWithDetails` con filtro `sender_id != user_id`.
+### 1. Indicador de envío con duración mínima
 
-- [ ] **Contraste en citas de respuesta (reply quotes)**
-  - Descripción: en las burbujas de mensajes enviados (fondo de color del usuario), el texto de la cita debe tener suficiente contraste. Ajustar el color de texto de la cita para burbujas propias.
-  - Criterios de aceptación: la cita es legible tanto en burbujas propias (fondo de color) como en burbujas del otro (fondo neutro).
-  - Dependencias: `MessageBubble.svelte`, CSS.
+Al enviar un mensaje, el estado "enviando" se muestra de inmediato, antes de recibir confirmación del servidor. El indicador (ícono de reloj o equivalente visual) permanece visible durante un mínimo de 120 a 250 milisegundos para evitar que parpadee en conexiones rápidas. Una vez transcurrido ese mínimo y recibida la confirmación del servidor, la burbuja transiciona al estado confirmado sin saltos visuales.
 
-- [ ] **Corrección de z-index en el menú del sidebar**
-  - Descripción: el menú contextual de conversaciones en el sidebar no debe superponerse a elementos del área de chat o modales.
-  - Criterios de aceptación: el menú del sidebar aparece sobre los elementos del sidebar pero debajo de modales y paneles del área de chat.
-  - Dependencias: `Sidebar.svelte`, CSS.
+### 2. Agrupación visual de mensajes consecutivos
 
-## Posibles errores en esta fase
+Cuando dos mensajes consecutivos en el historial son del mismo emisor y fueron enviados con menos de 5 minutos de diferencia entre sí, el segundo mensaje y los siguientes del mismo bloque se renderizan sin avatar ni nombre de usuario. Solo el primer mensaje del bloque muestra el encabezado completo. Esto reduce el ruido visual en conversaciones fluidas.
 
-1. **Reloj no visible por confirmación instantánea**: el estado `enviando` se salta y no da feedback al usuario.
-2. **Agrupación incorrecta con el separador de no leídos**: si el separador no se trata como un "elemento que rompe el grupo", un mensaje justo después del separador puede agruparse visualmente con el anterior cuando no debería.
-3. **Unread count con query incorrecta**: si el filtro `sender_id != user_id` se aplica en el frontend en vez del backend, el sidebar puede tener datos inconsistentes.
-4. **z-index roto al agregar nuevos modales**: si en fases futuras se agregan modales sin una escala de z-index documentada, pueden aparecer debajo del menú del sidebar.
+La agrupación se rompe en cualquiera de estos casos:
+- El mensaje siguiente es de un emisor distinto.
+- Han pasado más de 5 minutos entre dos mensajes del mismo emisor.
+- Existe un separador de no leídos entre los dos mensajes.
 
-## Soluciones propuestas
+### 3. Orden del sidebar por actividad confirmada
 
-1. Aplicar duración mínima de visibilidad del estado `enviando` (`120-250 ms`) antes de transicionar al estado confirmado.
-2. Al mapear los mensajes para calcular `isGrouped`, tratar el separador como un elemento especial que fuerza `isGrouped = false` para el mensaje siguiente.
-3. El filtro de unread está en la query del servidor (`ChatService.ListConversationsWithDetails`). El frontend solo muestra el número que devuelve el servidor.
-4. Documentar la escala de z-index en un comentario en el CSS principal: sidebar: 100, modales: 200, tooltips: 300.
+Las conversaciones en el sidebar se ordenan por `last_message_at` proveniente del servidor, no por el reloj local del cliente. Esto garantiza que el orden refleja la actividad real confirmada, independientemente de desfases de reloj entre dispositivos.
 
-## Errores de seguridad, límites y abuso (pendiente)
+---
 
-1. **Exposición visual de datos sensibles**: mostrar metadatos que no corresponden al usuario.
-2. **Acciones UX sin autorización**: habilitar controles que el backend debería rechazar.
-3. **Falta de límites de interacción**: permitir acciones masivas desde la UI sin freno.
-4. **Manejo débil de errores**: ocultar fallas que impactan seguridad/consistencia.
-5. **Sin registro de eventos críticos**: poca visibilidad de patrones abusivos desde cliente.
+## Reglas de negocio
+
+- El tiempo mínimo de visibilidad del estado "enviando" es de 120 a 250 milisegundos; no puede ser menor para evitar parpadeo.
+- La agrupación visual aplica cuando el emisor es el mismo y la diferencia de tiempo entre mensajes es menor a 5 minutos.
+- Un separador de no leídos siempre rompe la agrupación: el mensaje inmediatamente después del separador no se agrupa con el anterior aunque sea del mismo emisor.
+- El orden del sidebar se toma del campo `last_message_at` devuelto por el servidor en `GET /conversations`.
+- Estos cambios no afectan la lógica de backend; son exclusivamente de presentación en el frontend.
+
+---
+
+## Frontend
+
+La implementación en el cliente utiliza una arquitectura **Vanilla JS** (Proyecto *Chat-Quantex*), prescindiendo de frameworks como Svelte o React.
+
+**Estructura y Flujo:**
+- **`app.js`**: Componente central que aloja el estado global y la lógica de la aplicación.
+- **Componentes (`atoms/` y `molecules/`)**: Funciones generadoras de strings HTML (ej. `createAvatar()`, `createMessageBubble()`, `createInputBar()`).
+- **Renderizado**: Se actualiza el DOM directamente inyectando los *string templates* mediante `innerHTML` o `insertAdjacentHTML`.
+- **Estilos**: Archivos `.css` asociados a cada componente en su respectiva carpeta.
+
+**Manejo de Datos de esta Fase:**
+- `app.js` captura eventos a través de Event Listeners directos.
+- Al procesar la respuesta del servidor o WebSocket, se reconstruyen partes de la UI llamando a las funciones `createX()` correspondientes sin Virtual DOM.
 
 ## Definition of Done
 
-- [ ] Cada mensaje enviado muestra reloj de `enviando` al menos `120-250 ms` antes de pasar a estado confirmado.
-- [ ] Tres mensajes consecutivos del mismo emisor muestran nombre+avatar solo en el primero.
-- [ ] Unread count no incluye mensajes propios.
-- [ ] Las citas de respuesta son legibles en burbujas de ambos usuarios.
-- [ ] El menú del sidebar no se superpone al área de chat.
-- [ ] El separador de no leídos rompe correctamente la agrupación visual.
+- [ ] El ícono de "enviando" aparece en la burbuja inmediatamente al enviar, antes de la respuesta del servidor.
+- [ ] El ícono de "enviando" permanece visible al menos 120 milisegundos antes de transicionar al estado confirmado.
+- [ ] Tres mensajes consecutivos del mismo emisor muestran avatar y nombre solo en el primero.
+- [ ] La agrupación se rompe si hay más de 5 minutos entre mensajes del mismo emisor.
+- [ ] La agrupación se rompe si hay un separador de no leídos entre los mensajes.
+- [ ] El sidebar ordena las conversaciones por `last_message_at` proveniente del servidor.
+- [ ] Los mensajes agrupados tienen margen superior reducido para indicar visualmente la continuidad.

@@ -2,7 +2,14 @@
 
 Spec técnico para implementar el sistema de mensajería sobre el backend Go con clean architecture.
 
-Las fases 1–15 tienen implementación de referencia, pero en esta documentación quedan **marcadas como incompletas** hasta cerrar brechas de seguridad, límites operativos y validación E2E.
+Cada archivo de fase describe backend (Go) y frontend (Svelte 5) de forma conjunta.
+
+- **Fases 1–15:** implementación de referencia existente, marcadas como **Incompleto** hasta cerrar brechas de seguridad, límites operativos y validación E2E.
+- **Fases 16–20:** features nuevas especificadas y listas para implementar.
+- **Fases 21–26:** infraestructura y producción (persistencia real, auth JWT, rate limiting, tests).
+- **Fases 27–28:** features futuras de administración y control de acceso.
+
+Ver `docs/MVP.md` para la definición de alcance mínimo viable (fases 1–9 + 15).
 
 ## Estado actual del sistema
 
@@ -19,9 +26,21 @@ Las fases 1–15 tienen implementación de referencia, pero en esta documentaci�
 - **Dependency Inversion.** Las interfaces las define el dominio. Client las implementa.
 - **Prueba de arquitectura correcta:** el dominio compila solo; se puede reemplazar cualquier persistor sin modificar domain.
 
+### Decisión: 3 capas (domain + app + client)
+
+La arquitectura de referencia describe **3 capas: domain → app → client**, y es la que adoptamos en este proyecto para garantizar una verdadera _Clean Architecture_. 
+
+- **`domain/`**: Es el núcleo (reglas de negocio). Contiene las entidades (`Message`, `User`), interfaces de los repositorios y errores puros ('ErrForbidden'). No sabe de casos de uso ni de HTTP/BBDD. Compila por sí solo.
+- **`app/`**: Lo que el sistema hace (casos de uso). Orquesta el dominio. Ejemplo: `SendMessageUseCase`, `ArchiveConversationUsecase`. Orquesta validación, guardado vía repositorios y eventos, sin saber si usamos Postgres o memoria. Conoce a `domain/`, pero nada de infraestructura externa.
+- **`client/`**: La infraestructura (el "cómo"). Implementaciones reales de conectores: persistencia (`memory.MessageRepository`), Handlers REST/WebSocket. Llama a la capa `app/`. Conoce `app/` y `domain/`.
+
+**Por qué 3 capas:** Aunque al principio parezca agregar más archivos, esta estructura (`client/ -> app/ -> domain/`) permite que los casos de uso escalen independientemente de las BBDD y de las reglas de dominio. De esta manera, cada capa mantiene la responsabilidad única de manera estricta.
+
 ---
 
 ## Tabla de fases
+
+### Features del sistema (implementación en memoria)
 
 | Fase | Nombre | Estado | Dependencias |
 |------|--------|--------|--------------|
@@ -40,35 +59,29 @@ Las fases 1–15 tienen implementación de referencia, pero en esta documentaci�
 | 13 | [Mensajes Fijados](fase-13-mensajes-fijados.md) | Incompleto | Fase 12 |
 | 14 | [Edición de Mensajes](fase-14-edicion.md) | Incompleto | Fase 13 |
 | 15 | [Mejoras de UX](fase-15-ux.md) | Incompleto | Fase 14 |
-| 16 | Persistencia real (SQLite / PostgreSQL) | Pendiente | Fase 15 |
-| 17 | Autenticación real (JWT) | Pendiente | Fase 16 |
-| 18 | Migración a MQTT/Mosquitto | Pendiente | Fase 17 |
-| 19 | Auditoría: IP de origen en mensajes | Pendiente | Fase 18 |
-| 20 | Tests con cobertura 100% | Pendiente | Todas |
+| 16 | [Archivado de Conversaciones](fase-16-archivado.md) | Pendiente | Fase 9 |
+| 17 | [Presencia y Typing Indicators](fase-17-presencia-typing.md) | Pendiente | Fase 6, 9 |
+| 18 | [Privacidad del "Visto"](fase-18-privacidad-visto.md) | Pendiente | Fase 5, 8 |
+| 19 | [Múltiples Dispositivos](fase-19-multiples-dispositivos.md) | Pendiente | Fase 6, 8 |
+| 20 | [Búsqueda de Mensajes](fase-20-busqueda.md) | Pendiente | Fase 3, 8 |
 
----
+### Infraestructura y producción
 
-## Fases pendientes (resumen)
+| Fase | Nombre | Estado | Doc de diseño | Dependencias |
+|------|--------|--------|---------------|--------------|
+| 21 | Persistencia real (SQLite / PostgreSQL) | Pendiente | — | Fase 20 |
+| 22 | Autenticación real (JWT) | Pendiente | `docs/design/autenticacion-y-sesiones.md` | Fase 21 |
+| 23 | Rate Limiting | Pendiente | `docs/design/limites-y-rate-limiting.md` | Fase 22 |
+| 24 | Auditoría: IP de origen en mensajes | Pendiente | `docs/design/seguridad-y-auditoria.md` | Fase 22 |
+| 25 | Migración a MQTT/Mosquitto | Pendiente | `docs/design/canal-de-comunicacion.md` | Fase 22 |
+| 26 | Tests con cobertura 100% | Pendiente | — | Todas |
 
-Las fases 16–20 no están especificadas en detalle aún. Son requisitos identificados en el diseño que deben implementarse antes de usar el sistema con datos reales.
+### Features futuras (sin spec detallada aún)
 
-| Fase | Descripción | Doc de diseño |
-|------|-------------|---------------|
-| 16 | Reemplazar persistencia in-memory por SQLite o PostgreSQL | — |
-| 17 | Reemplazar `X-User-ID` por autenticación JWT real | `docs/design/seguridad-y-auditoria.md` |
-| 18 | Reemplazar WebSocket por MQTT con Mosquitto en C | `docs/design/canal-de-comunicacion.md` |
-| 19 | Guardar IP de origen en cada mensaje | `docs/design/seguridad-y-auditoria.md` |
-| 20 | Tests con cobertura del 100% en domain y client | `docs/design/seguridad-y-auditoria.md` |
-
----
-
-## Cómo leer los archivos de fase
-
-Cada archivo describe:
-- **Qué se construyó** y por qué en ese orden
-- **Tareas concretas** con criterios de aceptación
-- **Posibles errores** y cómo mitigarlos
-- **Definition of Done** para considerar la fase terminada
+| Fase | Nombre | Estado | Doc de diseño |
+|------|--------|--------|---------------|
+| 27 | Roles y panel de administración | Pendiente | `docs/design/roles-y-administracion.md` |
+| 28 | Control de acceso e invitaciones | Pendiente | `docs/design/roles-y-administracion.md` |
 
 ---
 
@@ -80,10 +93,34 @@ Estas decisiones son transversales y deben respetarse en todas las fases:
 - **Orden de chats**: se ordenan por actividad más reciente confirmada por servidor (orden estable y consistente entre dispositivos).
 - **Offline al enviar**: se conserva hora de creación para display; el orden final de conversación lo define el sistema al confirmar recepción/entrega.
 - **Múltiples dispositivos**: prevalece el orden confirmado por servidor, no el reloj local de cada dispositivo.
-- **Metadatos de origen**: se debe conservar información de origen del envío para auditoría (IP y contexto de cliente/sesión).
+- **Metadatos de origen**: se debe conservar IP de origen del envío para auditoría legal. Ver `docs/design/seguridad-y-auditoria.md`.
 - **Mensaje parcialmente visible**: no se considera leído si solo se ve una fracción mínima (por ejemplo, primera línea).
 - **App en segundo plano**: no se envían `read_ack`; solo con app en primer plano y conversación activa.
 - **Scroll arriba**: si el usuario no está viendo lo último, los mensajes nuevos fuera de viewport no se marcan como leídos y no se fuerza auto-scroll.
-- **Borrado de mensajes**: no hay borrado destructivo por usuario final; el historial es inmutable y solo admite marcación visible de desestimado/tachado cuando aplique.
+- **Borrado de mensajes**: no hay borrado destructivo por usuario final; el historial es inmutable. Solo se admite marcación visible de desestimado/tachado cuando aplique.
+- **Edición de mensajes**: al editar, se conserva el texto anterior completo visible en la burbuja (anterior arriba, edición abajo). Ventana de edición: 10 minutos desde creación. Validado en servidor.
 - **Relojes desincronizados**: hora de usuario para contexto visual; orden y lógica de estados siempre por referencia del sistema.
-- **Canal bidireccional**: el cliente envía de forma asíncrona `send_message`, `delivery_ack`, `read_ack` y señales de sincronización/reconexión para mantener convergencia.
+- **Canal bidireccional**: el cliente envía de forma asíncrona `send_message`, `delivery_ack`, `read_ack`, `typing_start`, `typing_stop` y señales de sincronización/reconexión para mantener convergencia.
+- **Debounce de read_ack**: 800ms después del último mensaje visible. El `pendingConvID` se captura al momento del scroll, no al momento del flush.
+- **Autenticación WebSocket**: ticket de un solo uso (30s de vida) obtenido via `POST /auth/ws-ticket`. Ver `docs/design/autenticacion-y-sesiones.md`.
+- **Tamaño máximo de mensaje**: 4.000 caracteres. Ver `docs/design/limites-y-rate-limiting.md`.
+- **Rate limiting**: ver `docs/design/limites-y-rate-limiting.md` para todos los valores.
+- **Mensajes fijados**: máximo 20 por conversación. Expiración configurable: 12h, 24h, 7d, 30d, o permanente.
+- **Archivado**: por usuario, no global. Auto-desarchivo al recibir mensaje nuevo (activado por defecto).
+- **Presencia**: online al conectar WebSocket, offline 5s después de desconectar. Modo invisible disponible.
+- **Typing indicator**: timeout de 5s en receptor. Throttle de 1s en emisor.
+- **Privacidad del visto**: recíproco. Si desactivás read receipts, no ves los de los demás.
+- **Múltiples dispositivos**: el cursor de lectura es por usuario. Leer en un dispositivo sincroniza el badge en todos via `self_cursor_update`. El límite es 5 conexiones simultáneas por usuario.
+- **Búsqueda**: dentro de una conversación, texto plano case-insensitive, mínimo 2 caracteres, máximo 50 resultados. No actualiza cursores de lectura.
+- **Idempotency keys**: el cliente genera el ID del mensaje antes de enviarlo. El servidor rechaza duplicados devolviendo el mensaje original.
+
+---
+
+## Cómo leer los archivos de fase
+
+Cada archivo describe:
+- **Qué se construye** y por qué en ese orden
+- **Tareas de backend** con código Go de referencia y criterios de aceptación
+- **Sección Frontend** con código Svelte 5 (`$state`, `$derived`, `$effect`) y criterios de aceptación
+- **Posibles errores** y cómo mitigarlos
+- **Definition of Done** para considerar la fase terminada

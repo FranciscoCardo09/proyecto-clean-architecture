@@ -1,86 +1,88 @@
 # Fase 14 — Edición de Mensajes
 
-## Objetivo de la fase
+## Objetivo
 
-Permitir que un usuario edite sus propios mensajes dentro de una ventana de tiempo definida, manteniendo consistencia de negocio, trazabilidad y sincronización en tiempo real.
-La edición debe conservar historial visible: en la burbuja se muestran siempre ambos textos completos, con el contenido anterior arriba y la edición abajo.
+Permitir que un usuario edite el texto de sus propios mensajes dentro de los 10 minutos posteriores al envío, preservando el texto original visible en la burbuja. La autoridad sobre la ventana temporal reside en el servidor; el historial es inmutable por diseño y siempre muestra el texto original junto al texto editado.
 
 ## Estado: Incompleto
 
-## Tareas
+## Dependencias: Fase 3 (mensajes)
 
-- [ ] **Historial de edición en `Message`**
-  - Descripción: además de `Edited` y `EditedAt`, persistir contenido anterior para mostrar historial visible en UI.
-  - Criterios de aceptación: al editar exitosamente se conserva `text` anterior completo y `text` nuevo completo; `Edited = true`; `EditedAt` con timestamp servidor.
-  - Dependencias: Fase 3.
+---
 
-- [ ] **Ventana de edición en dominio**
-  - Descripción: validar regla de negocio de edición dentro de ventana temporal (por ejemplo, 10 minutos desde creación).
-  - Criterios de aceptación: fuera de la ventana devuelve error de dominio (`ErrEditWindowExpired`).
-  - Dependencias: ChatService, entidades de mensaje.
+## Comportamiento del sistema
 
-- [ ] **Caso de uso `ChatService.EditMessage(userID, messageID, newText string)`**
-  - Descripción: validar autoría, estado del mensaje y ventana temporal; almacenar historial y luego actualizar contenido actual.
-  - Criterios de aceptación: solo el emisor puede editar; no se edita mensaje eliminado; persistencia por `MessageRepository.Update`; historial disponible para renderizar anterior/edición.
-  - Dependencias: MessageRepository, ConversationRepository.
+### 1. Ventana de edición
 
-- [ ] **Endpoint REST de edición**
-  - Descripción: `PUT /messages/{id}` con nuevo `text`.
-  - Criterios de aceptación: mapea errores de dominio a códigos HTTP consistentes (`403`/`404`/`409` según política) y devuelve datos suficientes para mostrar ambos textos completos (anterior y editado).
-  - Dependencias: Handler REST, ChatService.EditMessage.
+Un usuario puede editar un mensaje propio mientras no hayan transcurrido 10 minutos desde su creación. La ventana se calcula contra `created_at` del mensaje, no contra la fecha de la última edición. El servidor valida la ventana con su propio reloj; la validación del cliente es solo orientativa para mejorar la experiencia, pero no reemplaza la del servidor.
 
-- [ ] **Notificación en tiempo real `message_edited`**
-  - Descripción: informar a participantes de la conversación sobre cambios de contenido con payload de historial visible.
-  - Criterios de aceptación: receptores conectados actualizan burbuja sin recargar y ven texto anterior completo + texto editado completo.
-  - Dependencias: Notifier, WebSocket.
+Si el tiempo ha expirado, la solicitud es rechazada con el error `ErrEditWindowExpired` (HTTP 409).
 
-- [ ] **Frontend: bloque visual de historial de edición**
-  - Descripción: renderizar la edición igual al patrón visual de respuesta: bloque superior con el mensaje anterior completo y bloque inferior con la edición completa.
-  - Criterios de aceptación: orden fijo `anterior arriba` y `edición abajo`; ambos textos se muestran completos, sin truncado por defecto; consistencia visual con componente de reply.
-  - Dependencias: API de mensajes, componentes de chat.
+### 2. Restricciones de autoría
 
-## Posibles errores en esta fase
+Solo el emisor original del mensaje puede editarlo. Intentar editar un mensaje ajeno devuelve acceso denegado (HTTP 403). No se pueden editar mensajes con estado eliminado.
 
-1. **Edición por usuario no emisor**: no validar autoría del mensaje.
-2. **Edición fuera de ventana**: aceptar cambios tardíos contra la política definida.
-3. **Edición de mensaje eliminado**: permitir modificar tombstones.
-4. **Inconsistencia de sincronización**: actualizar backend sin propagar evento en tiempo real.
-5. **Pérdida de historial visible**: sobrescribir el texto original y no poder mostrar ambos contenidos.
+### 3. Historial visible
 
-## Soluciones propuestas
+Cada edición exitosa preserva el texto anterior completo. La burbuja del mensaje siempre muestra dos bloques: el texto original arriba y el texto actual abajo. No hay límite en el número de ediciones dentro de la ventana, pero solo se conserva el texto original (el de la creación) y el texto de la edición más reciente. Un indicador de "editado" acompaña la burbuja.
 
-1. Verificar `SenderID == userID` antes de editar.
-2. Validar ventana temporal con reloj del servidor.
-3. Rechazar operación si `Deleted = true` con error de dominio explícito.
-4. Emitir `message_edited` al completar la actualización y refrescar estado en frontend.
-5. Persistir y exponer estructura de historial de edición para renderizar "anterior/edición" en cada mensaje editado.
+### 4. Impacto sobre otros campos
 
-## Errores de seguridad, límites y abuso (pendiente)
+La edición no modifica el `seq_id` del mensaje. La edición no avanza el cursor de lectura de ningún participante ni incrementa el conteo de no leídos.
 
-1. **Manipulación de autoría**: confiar en identidad enviada por cliente en lugar de contexto autenticado.
-2. **Inyección de contenido**: no sanear texto editado (XSS, payload malicioso).
-3. **Flood de ediciones**: ausencia de límites por usuario/mensaje/ventana temporal.
-4. **Bypass de ventana temporal**: uso de relojes cliente o validación incompleta en servidor.
-5. **Auditoría insuficiente**: no registrar historial mínimo de ediciones y rechazos.
+### 5. Contrato de la API
+
+`PUT /messages/{id}` — body:
+```json
+{ "text": "texto corregido" }
+```
+
+Respuesta exitosa:
+```json
+{ "message_id": "uuid", "text": "texto corregido", "original_text": "texto original", "edited_at": "2026-03-13T10:05:00Z" }
+```
+
+### 6. Notificación en tiempo real
+
+Al completar la edición, todos los participantes de la conversación reciben el evento `message_edited` por WebSocket con el contenido suficiente para actualizar la burbuja: texto anterior, texto nuevo y timestamp de edición.
+
+---
+
+## Reglas de negocio
+
+- Solo el emisor puede editar su propio mensaje.
+- La ventana de edición es de exactamente 10 minutos contados desde `created_at`, validados en el servidor.
+- Una vez vencida la ventana, ninguna edición es aceptada, sin excepciones.
+- Los mensajes eliminados no son editables.
+- El texto original (el de la primera versión) se conserva siempre y se muestra en la burbuja.
+- No hay límite en el número de ediciones dentro de la ventana; en cada edición el texto anterior visible se reemplaza por el original, y el texto actual se actualiza al nuevo.
+- La edición no cambia `seq_id`, no modifica cursores ni afecta conteos de no leídos.
+- El cliente puede mostrar el tiempo restante en la ventana, pero la decisión final es del servidor.
+
+---
+
+## Frontend
+
+La implementación en el cliente utiliza una arquitectura **Vanilla JS** (Proyecto *Chat-Quantex*), prescindiendo de frameworks como Svelte o React.
+
+**Estructura y Flujo:**
+- **`app.js`**: Componente central que aloja el estado global y la lógica de la aplicación.
+- **Componentes (`atoms/` y `molecules/`)**: Funciones generadoras de strings HTML (ej. `createAvatar()`, `createMessageBubble()`, `createInputBar()`).
+- **Renderizado**: Se actualiza el DOM directamente inyectando los *string templates* mediante `innerHTML` o `insertAdjacentHTML`.
+- **Estilos**: Archivos `.css` asociados a cada componente en su respectiva carpeta.
+
+**Manejo de Datos de esta Fase:**
+- `app.js` captura eventos a través de Event Listeners directos.
+- Al procesar la respuesta del servidor o WebSocket, se reconstruyen partes de la UI llamando a las funciones `createX()` correspondientes sin Virtual DOM.
 
 ## Definition of Done
 
-- [ ] Se persisten `Edited`, `EditedAt` y el contenido anterior completo para historial.
-- [ ] Solo el emisor puede editar y solo dentro de la ventana definida.
-- [ ] No se pueden editar mensajes eliminados.
-- [ ] `PUT /messages/{id}` devuelve errores consistentes según regla de negocio.
-- [ ] Los clientes reciben `message_edited` en tiempo real con datos para historial visible.
-- [ ] La UI muestra siempre ambos textos completos: anterior arriba y edición abajo.
-- [ ] La UI de edición reutiliza el patrón visual de mensajes de respuesta para mantener consistencia.
-
-## Regla funcional obligatoria (historial visible)
-
-Cuando un mensaje sea editado, el cliente debe mostrar ambos textos completos de forma permanente en la burbuja:
-
-- Bloque superior: **Anterior** (texto original completo).
-- Bloque inferior: **Edición** (texto nuevo completo).
-
-Ejemplo:
-
-- Anterior: `jola, codo estan?`
-- Edición: `hola, como estan?`
+- [ ] `PUT /messages/{id}` acepta ediciones del emisor dentro de la ventana de 10 minutos.
+- [ ] `PUT /messages/{id}` devuelve 403 si el solicitante no es el emisor.
+- [ ] `PUT /messages/{id}` devuelve 409 si la ventana de 10 minutos ha expirado.
+- [ ] El texto original se preserva y es visible en la burbuja junto al texto editado.
+- [ ] El `seq_id` del mensaje no cambia después de editar.
+- [ ] La edición no modifica el conteo de no leídos de ningún participante.
+- [ ] El evento `message_edited` se emite por WebSocket a todos los participantes al completar la edición.
+- [ ] La UI muestra el texto original arriba y el texto editado abajo con el indicador "editado".
+- [ ] La opción "Editar" en el menú contextual solo aparece en mensajes propios dentro de la ventana.

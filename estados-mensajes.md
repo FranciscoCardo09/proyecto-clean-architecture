@@ -67,7 +67,7 @@ Acá viene lo interesante. Implementar esto parece fácil en teoría, pero en la
 
 **Solución — El cursor de lectura:** En vez de mandar un aviso por cada mensaje, mandás uno solo que diga "leí todo hasta el mensaje número 5023". Una sola llamada cubre todos los mensajes pendientes. El servidor guarda eso como un puntero: "Juan leyó hasta 5023 en este chat". Cuando Pedro pregunta si Juan vio su mensaje (que era el 5020), el servidor compara: 5020 es menor a 5023, entonces sí, lo leyó.
 
-**Solución — Debounce en el cliente:** Tampoco conviene mandar el aviso instantáneamente. Si Juan está scrolleando rápido, en 1 segundo puede "ver" 20 mensajes. En vez de mandar 20 avisos, la app espera medio segundo desde el último mensaje que apareció en pantalla, y recién ahí manda un solo aviso con el último que vio. Si durante ese medio segundo aparece otro mensaje, reinicia la espera. Así siempre mandás uno solo al final.
+**Solución — Debounce en el cliente:** Tampoco conviene mandar el aviso instantáneamente. Si Juan está scrolleando rápido, en 1 segundo puede "ver" 20 mensajes. En vez de mandar 20 avisos, la app espera 800ms desde el último mensaje que apareció en pantalla, y recién ahí manda un solo aviso con el último que vio. Si durante ese intervalo aparece otro mensaje, reinicia la espera. Así siempre mandás uno solo al final.
 
 **Solución — No avisar desde el background:** Si te llega una notificación push pero no abriste la app, eso NO cuenta como "leído". Solo cuenta cuando el usuario activamente abre la conversación. Esto baja muchísimo el tráfico porque la mayoría de las notificaciones se ignoran.
 

@@ -1,74 +1,95 @@
 # Fase 9 — Grupos
 
-## Objetivo de la fase
+## Objetivo
 
-Extender el modelo de conversación para soportar más de dos participantes. Un grupo tiene nombre, creador y lista de miembros. El sistema de mensajes, cursores y estados es el mismo que en 1:1, con la diferencia de que el estado se deriva del miembro más atrasado.
+Esta fase extiende el modelo de conversación para soportar más de dos participantes. Se introduce el concepto de grupo: una conversación con nombre, creador y lista de miembros variables. El sistema de mensajes, cursores y estados funciona igual que en 1:1, con la diferencia de que el estado de un mensaje se deriva del miembro más atrasado: "leído" solo se alcanza cuando todos los miembros han leído.
 
 ## Estado: Incompleto
 
-## Tareas
+## Dependencias: Fase 2, Fase 3, Fase 5 (cursores)
 
-- [ ] **Extender entidad `Conversation` para grupos**
-  - Descripción: agregar campos `Name string`, `CreatorID string`, `Members []string`, `IsGroup bool` a la entidad. Constructor `NewGroup(name, creatorID string, memberIDs []string) (Conversation, error)`.
-  - Criterios de aceptación: `NewGroup("", ...)` devuelve error. `NewGroup("Equipo", "pedro", ["pedro", "juan"])` devuelve Conversation con `IsGroup=true` y `Members=["pedro","juan"]`. Mínimo 2 miembros.
-  - Dependencias: Fase 2.
+---
 
-- [ ] **`ConversationRepository`: métodos para grupos**
-  - Descripción: `AddMember(convID, userID string) error`, `RemoveMember(convID, userID string) error`, `GetMembers(convID string) ([]string, error)`.
-  - Criterios de aceptación: `AddMember` de un miembro ya existente es idempotente. `RemoveMember` de un miembro que no está devuelve error. `GetByUser` incluye grupos donde el usuario es miembro.
-  - Dependencias: entidad Conversation extendida.
+## Comportamiento del sistema
 
-- [ ] **Endpoints REST de grupos**
-  - Descripción: `POST /groups` (name, member_ids), `GET /groups/{id}/members`, `POST /groups/{id}/members`, `DELETE /groups/{id}/members/{uid}`.
-  - Criterios de aceptación: solo miembros actuales pueden agregar/quitar miembros (verificar header `X-User-ID`). `POST /groups` crea la conversación y envía `member_added` a todos los miembros via WS.
-  - Dependencias: ChatService, Notifier.
+### 1. Creación de un grupo
 
-- [ ] **Derivación de estado en grupos**
-  - Descripción: extender `DeriveStatus` o crear lógica de grupo: el estado es `read` solo si todos los otros miembros tienen `LastReadSeq >= msg.SeqID`. Si uno no leyó, el estado es `delivered` o `sent`.
-  - Criterios de aceptación: en grupo de 3, si 2 leyeron y 1 no, el estado del mensaje es `delivered` (no `read`).
-  - Dependencias: CursorRepository, `GetMembers`.
+1. El creador proporciona un nombre (entre 3 y 50 caracteres, validado contra `ErrGroupNameTooShort` y `ErrGroupNameTooLong`) y una lista de miembros iniciales (`member_ids []string`).
+2. El creador queda incluido automáticamente en la lista de miembros; `Conversation.Members []string` siempre incluye a `creator_id`.
+3. Se requieren al menos 2 miembros además del creador; si no se cumple se retorna `ErrNotEnoughMembers`.
+4. Al crearse, todos los miembros reciben una notificación `member_added` por WebSocket. El grupo aparece en el sidebar de cada miembro sin necesidad de recargar.
+5. La respuesta del servidor (`POST /groups → 201`) incluye la conversación creada con `Conversation.IsGroup = true`, `Conversation.Name string` y `Conversation.Members []string`.
 
-- [ ] **Endpoint `GET /conversations/{id}/cursors`**
-  - Descripción: devuelve todos los cursores de todos los miembros de una conversación (necesario para grupos con N participantes).
-  - Criterios de aceptación: devuelve array de `{user_id, last_read_seq, last_delivered_seq}` para cada miembro. Solo accesible para miembros del grupo.
-  - Dependencias: CursorRepository.
+Ejemplo mínimo de petición:
+```json
+{ "name": "Equipo frontend", "member_ids": ["user-2", "user-3"] }
+```
 
-- [ ] **Unread count en grupos**
-  - Descripción: el unread count excluye los mensajes propios del usuario.
-  - Criterios de aceptación: si Pedro envió 5 mensajes en un grupo y Juan envió 3, el unread count de Pedro al abrir el grupo es 3 (solo los de Juan), no 8.
-  - Dependencias: ChatService.ListConversationsWithDetails.
+### 2. Gestión de miembros
 
-- [ ] **Notificaciones WS de membresía**
-  - Descripción: al agregar o quitar un miembro, todos los miembros actuales reciben `member_added` o `member_removed`.
-  - Criterios de aceptación: Juan ve en su sidebar que fue agregado al grupo sin necesidad de recargar.
-  - Dependencias: Notifier.
+1. Cualquier miembro puede agregar a otro usuario al grupo mediante `POST /groups/{id}/members → 200`. No existen roles diferenciados en esta fase.
+2. Agregar a un usuario que ya es miembro es idempotente: no genera `ErrAlreadyMember` ni duplicado en `Conversation.Members`.
+3. Al agregar un miembro, todos los participantes actuales (incluyendo el nuevo) reciben `member_added` por WebSocket con el campo `user_id` del nuevo integrante.
+4. Cualquier miembro puede abandonar el grupo mediante `DELETE /groups/{id}/members/{userID} → 200`. Al hacerlo, queda eliminado de `Conversation.Members`.
+5. Al salir un miembro, los participantes restantes reciben `member_removed` por WebSocket con el `user_id` del saliente.
+6. Un miembro removido no puede enviar ni leer mensajes del grupo; los intentos retornan `ErrNotMember`.
 
-## Posibles errores en esta fase
+### 3. Envío y lectura de mensajes en grupos
 
-1. **Derivación de estado con N+1 queries**: cargar los cursores de todos los miembros una vez por mensaje en vez de una vez por conversación.
-2. **Ex-miembros incluidos en la derivación de estado**: si el cursor de un miembro removido se consulta, el estado puede quedar en `sent` permanentemente.
-3. **Unread count incluyendo mensajes propios**: el usuario ve badge por sus propios mensajes.
-4. **`AddMember` sin notificación**: el nuevo miembro no se entera hasta que recarga manualmente.
+1. Solo los miembros actuales del grupo pueden enviar mensajes. Un intento de envío por parte de un no-miembro es rechazado con `ErrForbidden`.
+2. Solo los miembros actuales pueden leer el historial (`GET /conversations/{id}/messages`). Un no-miembro recibe `ErrForbidden` (HTTP 403).
+3. El sistema de `seq_id` y cursores funciona igual que en 1:1: cada `Message.SeqID int64` es creciente y cada miembro tiene su propio `Cursor.LastReadSeq`.
 
-## Soluciones propuestas
+### 4. Derivación de estado en grupos
 
-1. Cargar todos los cursores del grupo con una sola llamada a `GetAllCursors(convID)` antes del loop de mensajes. Pasar el mapa de cursores a `DeriveStatus`.
-2. `DeriveStatus` solo consulta cursores de `GetMembers(convID)` (miembros actuales). Los ex-miembros no están en la lista de miembros.
-3. En la query de unread: `WHERE sender_id != requesting_user_id AND seq_id > last_read_seq`.
-4. `AddMember` en el servicio llama `Notifier.NotifyMemberAdded` para todos los miembros incluyendo el nuevo.
+1. El estado de un mensaje en un grupo se calcula a partir de los cursores de todos los miembros actuales (excluyendo al remitente). El método de servicio `DeriveMessageStatus(msg Message, cursors []Cursor) Status` encapsula esta lógica.
+2. El estado es `leido` únicamente cuando todos los demás miembros tienen `Cursor.LastReadSeq >= Message.SeqID`.
+3. Si al menos un miembro no ha leído, el estado es `entregado` (asumiendo que lo recibió) o `enviado` (si aún no tiene cursor).
+4. Los cursores de ex-miembros (usuarios ausentes de `Conversation.Members`) no participan en la derivación de estado.
+5. El servidor calcula el estado y lo notifica via evento `status_update`. El frontend no implementa lógica de derivación propia.
 
-## Errores de seguridad, límites y abuso (pendiente)
+### 5. Conteo de no leídos en grupos
 
-1. **Gestión indebida de miembros**: permitir altas/bajas sin permisos.
-2. **Escalada de privilegios**: no separar roles de administración.
-3. **Invitaciones abusivas**: ausencia de límites para agregar miembros masivamente.
-4. **Filtración de historial**: exponer mensajes previos sin política de visibilidad.
-5. **Sin auditoría de cambios**: no registrar quién modificó el grupo y cuándo.
+1. El unread count de un miembro en un grupo excluye los mensajes enviados por ese mismo miembro (`Message.SenderID != currentUserID`).
+2. Se calcula como la cantidad de mensajes con `Message.SeqID > Cursor.LastReadSeq` del miembro y `Message.SenderID != miembro`.
+
+---
+
+## Reglas de negocio
+
+- El nombre del grupo debe tener entre 3 y 50 caracteres; fuera de ese rango se retorna `ErrGroupNameTooShort` o `ErrGroupNameTooLong`.
+- Se requieren al menos 2 miembros además del creador para crear un grupo; de lo contrario, `ErrNotEnoughMembers`.
+- Agregar a un miembro ya existente es idempotente (sin `ErrAlreadyMember`).
+- Solo los miembros actuales (presentes en `Conversation.Members`) pueden enviar y leer mensajes; otros reciben `ErrNotMember` o `ErrForbidden`.
+- El estado `leido` solo se alcanza cuando TODOS los miembros (excepto el remitente) tienen `LastReadSeq >= SeqID`.
+- Los cursores de ex-miembros no se consultan para derivar estado.
+- Archivar un grupo no elimina la membresía; solo oculta la conversación del sidebar.
+- No existen roles en esta fase: todos los miembros tienen los mismos permisos.
+- El unread count nunca incluye los mensajes propios del usuario (`Message.SenderID == currentUserID`).
+
+---
+
+## Frontend
+
+La implementación en el cliente utiliza una arquitectura **Vanilla JS** (Proyecto *Chat-Quantex*), prescindiendo de frameworks como Svelte o React.
+
+**Estructura y Flujo:**
+- **`app.js`**: Componente central que aloja el estado global y la lógica de la aplicación.
+- **Componentes (`atoms/` y `molecules/`)**: Funciones generadoras de strings HTML (ej. `createAvatar()`, `createMessageBubble()`, `createInputBar()`).
+- **Renderizado**: Se actualiza el DOM directamente inyectando los *string templates* mediante `innerHTML` o `insertAdjacentHTML`.
+- **Estilos**: Archivos `.css` asociados a cada componente en su respectiva carpeta.
+
+**Manejo de Datos de esta Fase:**
+- `app.js` captura eventos a través de Event Listeners directos.
+- Al procesar la respuesta del servidor o WebSocket, se reconstruyen partes de la UI llamando a las funciones `createX()` correspondientes sin Virtual DOM.
 
 ## Definition of Done
 
-- [ ] Crear un grupo, enviar mensajes, los 3 miembros ven los mensajes en tiempo real.
-- [ ] El estado pasa a `read` solo cuando el último miembro en leer lo hace.
-- [ ] Unread count en grupo no cuenta mensajes propios.
-- [ ] Agregar un miembro notifica a todos en tiempo real via WS.
-- [ ] `GET /conversations/{id}/cursors` devuelve el cursor de cada miembro.
+- [ ] Crear un grupo con nombre y miembros funciona correctamente; todos los miembros ven el grupo en su sidebar en tiempo real.
+- [ ] El estado del mensaje pasa a `leido` solo cuando el último miembro en leer lo hace.
+- [ ] El unread count en grupos no contabiliza mensajes propios del usuario.
+- [ ] Agregar o quitar un miembro notifica a todos los participantes en tiempo real via WebSocket.
+- [ ] `GET /conversations/{id}/cursors` devuelve el cursor de cada miembro del grupo.
+- [ ] Un no-miembro recibe error de autorización al intentar enviar o leer mensajes.
+- [ ] El nombre del remitente se muestra en burbujas ajenas dentro de grupos.
+- [ ] `CreateGroupModal` valida nombre (3-50 chars) y mínimo 2 miembros seleccionados.

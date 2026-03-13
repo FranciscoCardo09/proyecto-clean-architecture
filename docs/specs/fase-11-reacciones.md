@@ -1,64 +1,71 @@
 # Fase 11 — Reacciones
 
-## Objetivo de la fase
+## Objetivo
 
-Permitir que los usuarios reaccionen a mensajes con emojis. Las reacciones son metadata del mensaje, no mensajes nuevos, y no afectan el sistema de secuencias ni cursores.
+Esta fase permite que los participantes de una conversación reaccionen a mensajes con emojis. Las reacciones son metadata del mensaje: no generan nuevos mensajes, no afectan el sistema de secuencias ni los cursores, y no incrementan el conteo de no leídos. Todos los participantes ven los cambios en las reacciones en tiempo real a través de WebSocket.
 
 ## Estado: Incompleto
 
-## Tareas
+## Dependencias: Fase 2 (entidad Message), Fase 3 (envío), Fase 5 (WebSocket)
 
-- [ ] **Campo `Reactions map[string][]string` en la entidad `Message`**
-  - Descripción: agregar el campo. La clave es el emoji, el valor es la lista de IDs de usuarios que reaccionaron con ese emoji. Inicializar como mapa vacío, no nil.
-  - Criterios de aceptación: `msg.Reactions["👍"]` devuelve `[]string{}` si nadie reaccionó (no panic). `msg.Reactions["👍"] = ["pedro", "juan"]` si dos usuarios reaccionaron.
-  - Dependencias: Fase 2.
+---
 
-- [ ] **`ChatService.AddReaction(userID, messageID, emoji string) (Message, error)`**
-  - Descripción: opera como toggle. Si el usuario ya reaccionó con ese emoji, lo elimina. Si no, lo agrega. Devuelve el mensaje actualizado.
-  - Criterios de aceptación: `AddReaction("pedro", "msg-1", "👍")` dos veces deja el mapa sin la reacción de Pedro para 👍. Un usuario puede tener múltiples emojis distintos en el mismo mensaje.
-  - Dependencias: MessageRepository.GetByID, MessageRepository.Update.
+## Comportamiento del sistema
 
-- [ ] **Endpoints REST de reacciones**
-  - Descripción: `POST /messages/{id}/reactions` con `{"emoji": "👍"}`. `DELETE /messages/{id}/reactions/{emoji}`.
-  - Criterios de aceptación: `POST` es toggle (misma semántica que `AddReaction`). `DELETE` elimina explícitamente la reacción del usuario para ese emoji. Ambos notifican via WS.
-  - Dependencias: ChatService.AddReaction, Notifier.
+### 1. Agregar y quitar reacciones (toggle)
 
-- [ ] **Notificación `reaction_update` via WebSocket**
-  - Descripción: al agregar o quitar una reacción, el servidor envía `reaction_update` a todos los participantes de la conversación con el mensaje actualizado (incluyendo todas sus reacciones).
-  - Criterios de aceptación: Juan reacciona al mensaje de Pedro. Pedro ve la pastilla `[👍 1]` aparecer sin recargar.
-  - Dependencias: Notifier.NotifyReactionUpdate.
+1. Un participante puede reaccionar a cualquier mensaje de la conversación seleccionando un emoji.
+2. La operación es un toggle: si el usuario ya reaccionó con ese emoji al mensaje, la reacción se elimina; si no reaccionó, se agrega.
+3. Un usuario puede tener múltiples emojis distintos en el mismo mensaje (por ejemplo, reaccionar con "👍" y con "❤️" al mismo mensaje).
+4. Está permitido que distintos usuarios reaccionen con el mismo emoji; el contador aumenta con cada usuario que lo hace.
+5. Las reacciones se almacenan como parte del mensaje: una colección que mapea cada emoji a la lista de usuarios que lo usaron.
 
-- [ ] **Frontend: selector de emojis y visualización de pastillas**
-  - Descripción: `MessageBubble` muestra las reacciones como pastillas debajo de la burbuja. Al tocar una pastilla, toggle de la reacción del usuario actual. Botón para abrir selector de emojis.
-  - Criterios de aceptación: las pastillas muestran emoji + conteo. La pastilla del usuario actual está resaltada. Tocar la propia pastilla quita la reacción.
-  - Dependencias: endpoint de reacciones, WS reaction_update.
+### 2. Notificación en tiempo real
 
-## Posibles errores en esta fase
+1. Al agregar o quitar una reacción, el servidor emite un evento `reaction_update` a todos los participantes de la conversación.
+2. El evento incluye el mensaje actualizado con la colección completa de reacciones, de modo que el cliente puede actualizar la burbuja directamente sin calcular diferencias.
+3. El evento `reaction_update` no se procesa como un mensaje nuevo y no incrementa el conteo de no leídos de ningún participante.
 
-1. **Race condition en reactions**: dos usuarios reaccionan al mismo mensaje al mismo tiempo; uno de los updates se pierde.
-2. **Reactions nil en vez de mapa vacío**: `msg.Reactions["👍"]` en un mensaje recién creado panea si `Reactions` es nil.
-3. **`reaction_update` incrementa unread count**: si el frontend trata `reaction_update` como un mensaje nuevo.
-4. **Emoji como clave no normalizado**: el mismo emoji representado con distintos codepoints Unicode puede crear claves duplicadas en el mapa.
+### 3. Visualización
 
-## Soluciones propuestas
+1. Las reacciones de un mensaje se muestran como pastillas (pills) debajo de la burbuja, con el emoji y el conteo de usuarios que lo usaron.
+2. Si ningún usuario ha reaccionado a un mensaje, no se muestran pastillas.
+3. Las pastillas propias (aquellas que incluyen al usuario actual) aparecen visualmente destacadas respecto a las de otros.
 
-1. Mutex en `MessageRepository.Update`. En SQL: `SELECT FOR UPDATE` antes del update de reactions.
-2. Inicializar `Reactions: make(map[string][]string)` en `NewMessage`. El repositorio debe inicializar el mapa al cargar mensajes del almacenamiento.
-3. El handler de `reaction_update` en el frontend actualiza la burbuja del mensaje afectado directamente, sin incrementar contadores de no leídos.
-4. Normalizar el emoji antes de usarlo como clave. Usar la representación canónica Unicode (NFC).
+---
 
-## Errores de seguridad, límites y abuso (pendiente)
+## Reglas de negocio
 
-1. **Reacción de usuario no autorizado**: permitir reaccionar fuera de membresía.
-2. **Spam de reacciones**: ausencia de límites por usuario/mensaje/ventana temporal.
-3. **Valores de reacción inválidos**: aceptar tipos no permitidos o payloads corruptos.
-4. **Condiciones de carrera**: inconsistencias en toggle/agregado concurrente.
-5. **Sin auditoría mínima**: no registrar abuso o patrones anómalos.
+- Solo los participantes de la conversación pueden reaccionar a sus mensajes.
+- La operación es toggle por usuario y emoji: agregar la misma reacción dos veces equivale a agregarla y luego quitarla.
+- Las reacciones no modifican el `seq_id` del mensaje ni generan un nuevo mensaje.
+- Las reacciones no afectan el sistema de cursores ni el conteo de no leídos.
+- Un evento `reaction_update` no cuenta como mensaje nuevo para ningún fin.
+- El conjunto de emojis disponibles es fijo para el MVP (no se ofrece el selector completo de Unicode).
+- Cada emoji se almacena y compara en su representación canónica (NFC) para evitar duplicados por codificación.
+
+---
+
+## Frontend
+
+La implementación en el cliente utiliza una arquitectura **Vanilla JS** (Proyecto *Chat-Quantex*), prescindiendo de frameworks como Svelte o React.
+
+**Estructura y Flujo:**
+- **`app.js`**: Componente central que aloja el estado global y la lógica de la aplicación.
+- **Componentes (`atoms/` y `molecules/`)**: Funciones generadoras de strings HTML (ej. `createAvatar()`, `createMessageBubble()`, `createInputBar()`).
+- **Renderizado**: Se actualiza el DOM directamente inyectando los *string templates* mediante `innerHTML` o `insertAdjacentHTML`.
+- **Estilos**: Archivos `.css` asociados a cada componente en su respectiva carpeta.
+
+**Manejo de Datos de esta Fase:**
+- `app.js` captura eventos a través de Event Listeners directos.
+- Al procesar la respuesta del servidor o WebSocket, se reconstruyen partes de la UI llamando a las funciones `createX()` correspondientes sin Virtual DOM.
 
 ## Definition of Done
 
-- [ ] Reaccionar y des-reaccionar funciona como toggle.
-- [ ] Dos usuarios pueden reaccionar al mismo mensaje simultáneamente sin pérdida de datos.
-- [ ] Las pastillas se actualizan en tiempo real para todos los participantes.
-- [ ] Un usuario puede tener múltiples emojis distintos en el mismo mensaje.
-- [ ] `reaction_update` no incrementa el unread count.
+- [ ] Agregar y quitar reacciones funciona como toggle por usuario y emoji.
+- [ ] Distintos usuarios pueden reaccionar con el mismo emoji; el conteo acumula correctamente.
+- [ ] Las reacciones se notifican en tiempo real a todos los participantes via `reaction_update`.
+- [ ] `reaction_update` no incrementa el conteo de no leídos ni genera mensaje nuevo.
+- [ ] Las pastillas propias se muestran resaltadas respecto a las de otros.
+- [ ] Un no-participante recibe error de autorización al intentar reaccionar.
+- [ ] La concurrencia en reacciones simultáneas no produce pérdida de datos.

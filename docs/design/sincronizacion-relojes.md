@@ -16,11 +16,6 @@ Se separan dos dimensiones temporales:
 
 El orden de conversación se mantiene por criterio estable del sistema, independiente de desfases de reloj cliente.
 
-Asignación funcional de tiempos:
-
-- Tiempo de usuario: contexto visual y referencia humana de creación.
-- Tiempo/orden del sistema: orden conversacional, estados, reconciliación multi-dispositivo y auditoría.
-
 ## Invariantes del diseño
 
 - El orden conversacional debe ser único y consistente para todos.

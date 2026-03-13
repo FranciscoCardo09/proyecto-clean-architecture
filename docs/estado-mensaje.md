@@ -25,6 +25,11 @@
 | ¿Qué son las reacciones y replies? | `docs/design/respuestas-reacciones-reenvio.md` |
 | ¿Qué se guarda por razones legales y de seguridad? | `docs/design/seguridad-y-auditoria.md` |
 | ¿Qué fases están implementadas? | `docs/specs/README.md` |
+| ¿Cómo funciona el archivado de conversaciones? | `docs/design/archivado-conversaciones.md` |
+| ¿Cómo funciona la presencia y typing? | `docs/design/presencia-y-typing.md` |
+| ¿Cómo se autentica el WebSocket? | `docs/design/autenticacion-y-sesiones.md` |
+| ¿Cuáles son los límites de tamaño y rate limiting? | `docs/design/limites-y-rate-limiting.md` |
+| ¿Qué roles y administración hay? | `docs/design/roles-y-administracion.md` |
 
 ---
 
@@ -67,7 +72,7 @@ No se manda un aviso por cada mensaje individual. Se manda **un solo aviso** que
 
 **Solución — Cursor de lectura:** en vez de mandar un aviso por cada mensaje, se manda uno solo: "leí todo hasta el mensaje 5023". Una sola escritura cubre todos los mensajes pendientes.
 
-**Solución — Debounce en el cliente:** si Juan está scrolleando por 20 mensajes, no se mandan 20 avisos. La app espera ~500ms después del último mensaje visible, y recién ahí manda uno solo con el número más alto. Así siempre se manda uno al final.
+**Solución — Debounce en el cliente:** si Juan está scrolleando por 20 mensajes, no se mandan 20 avisos. La app espera 800ms después del último mensaje visible, y recién ahí manda uno solo con el número más alto. Así siempre se manda uno al final.
 
 **Solución — No avisar desde el background:** si llega una notificación push pero la app no está activa, no cuenta como "leído". Esto reduce enormemente el tráfico.
 

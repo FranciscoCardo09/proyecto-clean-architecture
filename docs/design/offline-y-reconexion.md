@@ -35,10 +35,24 @@ Reglas temporales y de origen:
 - Menor pérdida operativa ante cortes.
 - Mejor trazabilidad de lo ocurrido durante desconexión.
 
+## Idempotencia en reintentos: IDs generados por el cliente
+
+El problema de duplicados aparece cuando el cliente envía un mensaje, no recibe confirmación (por corte de red) y lo reintenta. Sin protección, el servidor lo guarda dos veces.
+
+**Solución:** el cliente genera el ID del mensaje antes de enviarlo. Al reintentar, envía el mismo ID. El servidor verifica si ya existe ese ID; si existe, devuelve la confirmación sin volver a guardarlo.
+
+Reglas:
+- El `id` del mensaje es un UUID v4 generado en el cliente al momento de crear el mensaje localmente.
+- Este ID acompaña al mensaje en todos los reintentos.
+- El servidor, al recibir un `send_message`, verifica existencia por ID antes de persistir.
+- Si ya existe: devuelve el mensaje existente con su `seq_id` asignado (respuesta idéntica a la del primer envío).
+- Si no existe: persiste normalmente y asigna `seq_id`.
+
+Este mecanismo también protege ante reenvíos accidentales por duplicación de frames WebSocket.
+
 ## Qué no resuelve
 
 - No elimina límites físicos de cobertura de red.
-- No evita por sí solo duplicidad si no hay reglas de deduplicación.
 - No sustituye monitoreo de infraestructura.
 
 ## Riesgos principales

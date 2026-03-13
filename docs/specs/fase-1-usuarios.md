@@ -1,66 +1,73 @@
 # Fase 1 — Identidad de Usuario
 
-## Objetivo de la fase
+## Objetivo
 
-Agregar una entidad `User` al dominio que represente un participante del chat. Sin autenticación real; alcanza con un ID fijo por usuario para identificarlo en los requests. Todo lo que depende de "quién hace qué" (enviar mensajes, leer, etc.) necesita esta base.
+Esta fase introduce la entidad `User` como base de toda la identidad en el sistema de chat. Sin un usuario registrado, ninguna otra operación tiene sentido. No hay autenticación real: la identidad se transmite mediante el header `X-User-ID` en cada request. El objetivo es poder registrar un participante con nombre, obtener la lista de participantes y que el sistema sepa siempre quién está realizando cada acción.
 
 ## Estado: Incompleto
 
-## Tareas
+## Dependencias: ninguna
 
-- [ ] **Entidad `User` en domain**
-  - Descripción: crear `domain/user/user.go` con los campos `ID (string)`, `Name (string)` y el constructor `NewUser(name string) (User, error)` que valida nombre no vacío y genera UUID.
-  - Criterios de aceptación: `NewUser("")` devuelve `ErrEmptyName`. `NewUser("Pedro")` devuelve un User con ID UUID v4.
-  - Dependencias: ninguna.
+---
 
-- [ ] **Interfaz `UserRepository` en domain**
-  - Descripción: crear `domain/user/repository.go` con `Save`, `GetAll`, `GetByID`.
-  - Criterios de aceptación: la interfaz compila en domain sin importar nada de client.
-  - Dependencias: entidad User.
+## Comportamiento del sistema
 
-- [ ] **Errores de dominio**
-  - Descripción: crear `domain/user/errors.go` con `ErrEmptyName` y `ErrUserNotFound`.
-  - Criterios de aceptación: los errores son valores sentinel (`var ErrX = errors.New("...")`), no strings.
-  - Dependencias: ninguna.
+### 1. Registro de usuario
 
-- [ ] **Implementación en memoria**
-  - Descripción: crear `client/persistence/memory/user_repository.go` que implementa `UserRepository` con un `map[string]User` protegido por `sync.RWMutex`.
-  - Criterios de aceptación: `Save` + `GetByID` round-trip correcto. `GetAll` devuelve todos. `GetByID` de ID inexistente devuelve `ErrUserNotFound`.
-  - Dependencias: interfaz UserRepository.
+1. El cliente envía `POST /users` con `{"name": "María"}`. El servidor valida que `User.Name` tenga entre 2 y 30 caracteres; si no cumple, devuelve `ErrEmptyName` o un error de longitud y responde `400`.
+2. Si la validación es exitosa, el servidor genera un UUID v4 como valor de `User.ID`.
+3. El servidor persiste el usuario vía `UserRepository.Save(User) error` y responde `201`:
 
-- [ ] **Handler REST**
-  - Descripción: endpoints `POST /users` y `GET /users` en el handler REST.
-  - Criterios de aceptación: `POST /users` con `{"name": "Pedro"}` devuelve 201 con el User creado. `POST /users` con nombre vacío devuelve 400. `GET /users` devuelve array de todos los usuarios.
-  - Dependencias: implementación en memoria, ChatService.
+```json
+{ "id": "a1b2c3...", "name": "María" }
+```
 
-- [ ] **Header `X-User-ID` en todos los requests que modifican estado**
-  - Descripción: convención de identificación: el usuario que ejecuta la acción se pasa via header `X-User-ID` en todos los endpoints que no son GET de recursos públicos.
-  - Criterios de aceptación: el handler extrae el header y lo usa como `senderID` en el servicio. Requests sin el header en endpoints que lo requieren devuelven 400.
-  - Dependencias: handler REST.
+4. Dos usuarios pueden tener el mismo `User.Name`; el sistema los distingue por `User.ID`.
 
-## Posibles errores en esta fase
+### 2. Listado de usuarios
 
-1. **UUID no único**: si no se usa una librería UUID correcta y se genera algo manual, pueden colisionar.
-2. **Nombre de usuario duplicado**: dos usuarios con el mismo nombre pero distintos IDs. El sistema actual lo permite; puede ser confuso en la UI.
-3. **Header X-User-ID olvidado en endpoints futuros**: al agregar endpoints en fases posteriores, es fácil olvidar validar el header.
+1. `GET /users → 200` devuelve un array de objetos `{ id, name }`. No requiere `X-User-ID`.
+2. El handler llama a `UserRepository.GetAll() ([]User, error)` y serializa el resultado.
 
-## Soluciones propuestas
+### 3. Identificación por header
 
-1. Usar `github.com/google/uuid` (ya en go.mod). `uuid.New().String()` es criptográficamente aleatorio y colisiones son estadísticamente imposibles.
-2. Aceptado en el diseño actual. Si se requiere nombres únicos, agregar validación en `UserRepository.Save` con búsqueda por nombre. Fase futura.
-3. Crear un middleware de extracción del header que retorne 400 automáticamente si falta. Aplicarlo a todos los endpoints que lo requieran.
+1. Todos los endpoints que modifican estado o acceden a recursos privados requieren el header `X-User-ID`.
+2. Si el header está ausente, el servidor responde `400` sin llegar a ejecutar lógica de dominio.
+3. El handler extrae `User.ID` del header y lo pasa a la Capa de aplicación / Casos de uso (`app/`) para validar que el usuario exista vía `UserRepository.GetByID(id string) (User, error)`; si no existe, devuelve `ErrUserNotFound`.
 
-## Errores de seguridad, límites y abuso (pendiente)
+---
 
-1. **Suplantación de identidad**: aceptar IDs de usuario sin autenticación real.
-2. **Enumeración de usuarios**: exponer si un usuario existe sin controles de privacidad.
-3. **Falta de rate limiting**: permitir creación o consulta masiva de identidades.
-4. **Validación débil de inputs**: permitir nombres vacíos, demasiado largos o con contenido malicioso.
-5. **Falta de auditoría**: no registrar altas, cambios o intentos inválidos.
+## Reglas de negocio
+
+- `User.Name` debe tener entre 2 y 30 caracteres (inclusive); longitud fuera de rango produce `ErrEmptyName` o error de validación.
+- `User.ID` es generado exclusivamente por el servidor (UUID v4); el cliente nunca propone su propio ID.
+- Dos usuarios pueden compartir el mismo `User.Name`; no hay restricción de unicidad en el nombre.
+- El header `X-User-ID` es obligatorio en todos los endpoints que no sean consultas públicas; su ausencia produce `400`.
+- `UserRepository` debe implementar: `Save(User) error`, `GetByID(id string) (User, error)`, `GetAll() ([]User, error)`.
+- Un usuario, una vez creado, no puede ser eliminado en esta fase; no existe endpoint `DELETE /users/{id}`.
+
+---
+
+## Frontend
+
+La implementación en el cliente utiliza una arquitectura **Vanilla JS** (Proyecto *Chat-Quantex*), prescindiendo de frameworks como Svelte o React.
+
+**Estructura y Flujo:**
+- **`app.js`**: Componente central que aloja el estado global y la lógica de la aplicación.
+- **Componentes (`atoms/` y `molecules/`)**: Funciones generadoras de strings HTML (ej. `createAvatar()`, `createMessageBubble()`, `createInputBar()`).
+- **Renderizado**: Se actualiza el DOM directamente inyectando los *string templates* mediante `innerHTML` o `insertAdjacentHTML`.
+- **Estilos**: Archivos `.css` asociados a cada componente en su respectiva carpeta.
+
+**Manejo de Datos de esta Fase:**
+- `app.js` captura eventos a través de Event Listeners directos.
+- Al procesar la respuesta del servidor o WebSocket, se reconstruyen partes de la UI llamando a las funciones `createX()` correspondientes sin Virtual DOM.
 
 ## Definition of Done
 
-- [ ] `domain/` compila sin importar nada de `client/`.
-- [ ] `POST /users` + `GET /users` funcionan correctamente con el servidor en memoria.
-- [ ] `NewUser("")` devuelve error. `NewUser("x")` devuelve User con UUID.
-- [ ] Tests unitarios del constructor `NewUser` y del repositorio en memoria.
+- [ ] La capa `domain/` compila sin importar nada de `client/`.
+- [ ] `POST /users` y `GET /users` funcionan correctamente con el servidor en memoria.
+- [ ] `NewUser("")` devuelve error. `NewUser("x")` devuelve error. `NewUser("Ma")` devuelve un User con UUID.
+- [ ] Tests unitarios del constructor de usuario y del repositorio en memoria pasan.
+- [ ] El header `X-User-ID` ausente en endpoints protegidos devuelve 400.
+- [ ] El formulario `UserSetup` valida longitud en el cliente antes de enviar al servidor.
+- [ ] `apiFetch` incluye `X-User-ID` automáticamente cuando hay usuario activo.

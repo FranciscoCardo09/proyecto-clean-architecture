@@ -1,64 +1,72 @@
 # Fase 12 — Reenvío de Mensajes
 
-## Objetivo de la fase
+## Objetivo
 
-Permitir que un usuario reenvíe un mensaje existente hacia otra conversación donde también sea participante, preservando el contenido original y marcando el nuevo mensaje como reenviado.
+Esta fase permite que un usuario reenvíe un mensaje existente hacia otra conversación en la que también sea participante. El mensaje reenviado es un mensaje nuevo en la conversación destino con el texto original y una marca que indica que fue reenviado. El mensaje original no se modifica. El usuario debe ser participante en ambas conversaciones para poder realizar la operación.
 
 ## Estado: Incompleto
 
-## Tareas
+## Dependencias: Fase 2 (entidad Message), Fase 3 (envío de mensajes), Fase 5 (WebSocket)
 
-- [ ] **Campo `Forwarded bool` en la entidad `Message`**
-  - Descripción: agregar el campo `Forwarded` para identificar mensajes creados por reenvío.
-  - Criterios de aceptación: al reenviar, el nuevo mensaje queda con `Forwarded = true`; los mensajes normales mantienen `Forwarded = false`.
-  - Dependencias: Fase 3.
+---
 
-- [ ] **Caso de uso `ChatService.ForwardMessage(userID, messageID, destinationConversationID string)`**
-  - Descripción: cargar mensaje origen, validar permisos sobre origen y destino, crear un nuevo mensaje en destino con el texto del original.
-  - Criterios de aceptación: el mensaje nuevo tiene nuevo ID y nuevo `seq_id` en conversación destino, `SenderID = userID`, `Forwarded = true`.
-  - Dependencias: MessageRepository, ConversationRepository.
+## Comportamiento del sistema
 
-- [ ] **Endpoint REST de reenvío**
-  - Descripción: `POST /messages/{id}/forward` con `conversation_id` destino.
-  - Criterios de aceptación: responde `200` con el mensaje creado; devuelve error de autorización si el usuario no participa en origen o destino.
-  - Dependencias: ChatService.ForwardMessage.
+### 1. Reenviar un mensaje
 
-- [ ] **Notificación en tiempo real de mensaje reenviado**
-  - Descripción: emitir evento de mensaje nuevo a participantes de la conversación destino.
-  - Criterios de aceptación: los clientes conectados del destino ven el mensaje reenviado sin refrescar.
-  - Dependencias: Notifier, WebSocket.
+1. El usuario selecciona un mensaje y elige la opción "Reenviar". A continuación, aparece un selector de conversaciones donde puede elegir el destino.
+2. El cliente envía al servidor el identificador del mensaje a reenviar y el identificador de la conversación destino.
+3. El servidor valida que el usuario es participante en la conversación de origen del mensaje y en la conversación destino. Si no cumple alguna de las dos condiciones, la operación es rechazada con error de autorización.
+4. El servidor crea un nuevo mensaje en la conversación destino con el texto del mensaje original, el `sender_id` del usuario que reenvía, y la marca `forwarded: true`.
+5. El nuevo mensaje obtiene un `seq_id` propio dentro de la conversación destino y participa normalmente en el sistema de cursores y estados.
+6. El mensaje original no se modifica en ningún aspecto.
+7. Los participantes de la conversación destino reciben el mensaje reenviado en tiempo real a través del evento `new_message` por WebSocket.
 
-- [ ] **Frontend: indicador de mensaje reenviado**
-  - Descripción: mostrar etiqueta "Reenviado" en la burbuja cuando `forwarded = true`.
-  - Criterios de aceptación: se distingue visualmente de mensajes normales y conserva estilos del sistema.
-  - Dependencias: API de mensajes, componente de burbuja.
+### 2. Reenvío de un mensaje ya reenviado
 
-## Posibles errores en esta fase
+1. Si el mensaje que se reenvía ya tiene `forwarded: true`, el nuevo mensaje también tendrá `forwarded: true`.
+2. No se introduce una marca adicional ni se anida el indicador (no existe "Reenviado de reenviado"); la etiqueta siempre es simplemente "Reenviado".
 
-1. **Reenvío entre conversaciones no autorizadas**: permitir enviar a un chat donde el usuario no participa.
-2. **Pérdida de trazabilidad**: no registrar el origen del contenido reenviado.
-3. **Duplicación accidental**: reintentos de red crean múltiples reenvíos idénticos sin idempotencia.
-4. **Reenvío de mensajes inválidos**: permitir reenviar mensajes eliminados o inexistentes.
+### 3. Visualización del mensaje reenviado
 
-## Soluciones propuestas
+1. El mensaje reenviado muestra la etiqueta "Reenviado" encima del texto de la burbuja.
+2. La etiqueta aparece en ambos contextos: en la conversación origen (si el usuario que reenvió la ve) y en la conversación destino.
+3. El contenido del mensaje y los estilos de la burbuja son idénticos a los de un mensaje ordinario, salvo por la etiqueta.
 
-1. Validar membresía del usuario en conversación origen y destino antes de crear el nuevo mensaje.
-2. Definir metadatos mínimos de trazabilidad del reenvío en dominio o auditoría.
-3. Usar claves de idempotencia o deduplicación por ventana temporal en operaciones críticas.
-4. Rechazar reenvío si el mensaje origen está eliminado o no se puede resolver.
+---
 
-## Errores de seguridad, límites y abuso (pendiente)
+## Reglas de negocio
 
-1. **Reenvío masivo (spam)**: ausencia de límites por usuario/IP para cantidad de reenvíos.
-2. **Filtración de contenido**: exponer mensajes de conversaciones donde el actor no tiene acceso.
-3. **Payload sin límites**: permitir contenido reenviado con tamaño excesivo o metadatos maliciosos.
-4. **Replays**: aceptar repeticiones del mismo request sin protección de idempotencia.
-5. **Falta de auditoría**: no registrar quién reenvió qué, desde dónde y hacia qué conversación.
+- El usuario debe ser participante en la conversación de origen del mensaje para poder reenviarlo.
+- El usuario debe ser participante en la conversación destino para poder enviar el reenvío.
+- El mensaje reenviado es un mensaje nuevo con `seq_id` propio en la conversación destino.
+- El campo `forwarded: true` persiste en el nuevo mensaje independientemente de si el original también era reenviado.
+- El mensaje original permanece sin modificaciones tras la operación de reenvío.
+- No existe la noción de "Reenviado de reenviado": la etiqueta siempre es "Reenviado".
+- El reenvío de un mensaje eliminado (tombstone) es rechazado: no se puede reenviar contenido que ya no existe.
+
+---
+
+## Frontend
+
+La implementación en el cliente utiliza una arquitectura **Vanilla JS** (Proyecto *Chat-Quantex*), prescindiendo de frameworks como Svelte o React.
+
+**Estructura y Flujo:**
+- **`app.js`**: Componente central que aloja el estado global y la lógica de la aplicación.
+- **Componentes (`atoms/` y `molecules/`)**: Funciones generadoras de strings HTML (ej. `createAvatar()`, `createMessageBubble()`, `createInputBar()`).
+- **Renderizado**: Se actualiza el DOM directamente inyectando los *string templates* mediante `innerHTML` o `insertAdjacentHTML`.
+- **Estilos**: Archivos `.css` asociados a cada componente en su respectiva carpeta.
+
+**Manejo de Datos de esta Fase:**
+- `app.js` captura eventos a través de Event Listeners directos.
+- Al procesar la respuesta del servidor o WebSocket, se reconstruyen partes de la UI llamando a las funciones `createX()` correspondientes sin Virtual DOM.
 
 ## Definition of Done
 
-- [ ] Existe `Forwarded` en `Message` y se persiste correctamente.
-- [ ] `POST /messages/{id}/forward` valida permisos de origen/destino.
-- [ ] El reenvío crea un nuevo mensaje con `seq_id` de la conversación destino.
-- [ ] Los participantes del destino reciben notificación en tiempo real.
-- [ ] La UI muestra la etiqueta "Reenviado".
+- [ ] `POST /messages/{id}/forward` valida que el usuario es participante en la conversación origen y en la destino.
+- [ ] El reenvío crea un nuevo mensaje con `forwarded: true` y `seq_id` propio en la conversación destino.
+- [ ] El mensaje original no se modifica tras el reenvío.
+- [ ] Los participantes de la conversación destino reciben el mensaje en tiempo real via `new_message`.
+- [ ] Reenviar un mensaje ya reenviado produce `forwarded: true` sin anidamiento adicional.
+- [ ] La UI muestra la etiqueta "↩ Reenviado" en cualquier mensaje con `forwarded: true`.
+- [ ] El selector de conversaciones en el frontend muestra todas las conversaciones del usuario.

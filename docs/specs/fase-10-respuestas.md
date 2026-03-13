@@ -1,62 +1,74 @@
 # Fase 10 — Respuestas (Replies)
 
-## Objetivo de la fase
+## Objetivo
 
-Permitir que un usuario responda a un mensaje específico dentro de la conversación. La respuesta es un mensaje normal con un campo extra (`reply_to_id`) que referencia al mensaje original.
+Esta fase permite que un usuario responda a un mensaje específico dentro de una conversación. La respuesta es un mensaje ordinario enriquecido con una referencia al mensaje original. El sistema muestra una cita del mensaje original dentro de la burbuja de la respuesta, y permite navegar al mensaje citado con un clic.
 
 ## Estado: Incompleto
 
-## Tareas
+## Dependencias: Fase 2 (entidad Message), Fase 3 (envío de mensajes)
 
-- [ ] **Campo `ReplyToID string` en la entidad `Message`**
-  - Descripción: agregar el campo a la entidad. Vacío si no es respuesta. El constructor sigue siendo el mismo; `ReplyToID` se asigna después de construir o en `SendReply`.
-  - Criterios de aceptación: un mensaje con `ReplyToID = ""` es un mensaje normal. La entidad no tiene lógica especial por este campo.
-  - Dependencias: Fase 2.
+---
 
-- [ ] **`ChatService.SendReply(senderID, convID, text, replyToID string) (Message, error)`**
-  - Descripción: valida que `replyToID` existe en la misma conversación, crea el mensaje con el campo poblado, lo guarda y notifica.
-  - Criterios de aceptación: `SendReply` con `replyToID` inexistente devuelve `ErrMessageNotFound`. La respuesta creada tiene su propio `seq_id` y participa normalmente en cursores y estado.
-  - Dependencias: MessageRepository.GetByID, ChatService.
+## Comportamiento del sistema
 
-- [ ] **Endpoint `POST /conversations/{id}/messages/reply`**
-  - Descripción: recibe `{"text": "...", "reply_to_id": "msg-uuid"}`. Devuelve el nuevo mensaje con el campo `replied_message` (sender_name + texto del mensaje original) en la respuesta JSON.
-  - Criterios de aceptación: la respuesta incluye el mensaje creado más `replied_message: {sender_name, text}` del mensaje original. Si el mensaje original tiene `Deleted = true`, `replied_message.text` es `""` y se muestra "Este mensaje fue eliminado".
-  - Dependencias: ChatService.SendReply, UserRepository.
+### 1. Crear una respuesta
 
-- [ ] **Frontend: barra de respuesta (reply bar)**
-  - Descripción: al tocar "Responder" en un mensaje, aparece una barra debajo del input con la cita del mensaje. Al enviar, el frontend llama al endpoint de reply.
-  - Criterios de aceptación: la barra muestra el nombre del autor original y los primeros N caracteres del texto. Cerrar la barra cancela la respuesta. La respuesta se envía correctamente.
-  - Dependencias: endpoint reply.
+1. Al responder a un mensaje, el cliente envía el texto de la respuesta junto con el `reply_to_id` del mensaje original.
+2. El servidor valida que el mensaje referenciado existe y pertenece a la misma conversación. Si el `reply_to_id` hace referencia a un mensaje de una conversación distinta, la operación es rechazada.
+3. La respuesta es un mensaje ordinario con su propio `seq_id` y participa normalmente en el sistema de cursores y estados.
+4. El servidor devuelve el nuevo mensaje junto con los datos del mensaje original (`replied_message`) para que el cliente pueda mostrar la cita sin necesidad de una segunda petición.
 
-- [ ] **Frontend: visualización de cita en burbuja**
-  - Descripción: `MessageBubble` muestra la cita del mensaje original dentro de la burbuja de respuesta. Al tocar la cita, el chat scrollea al mensaje original.
-  - Criterios de aceptación: la cita muestra nombre + fragmento del texto original. Si el mensaje original fue eliminado, muestra "Este mensaje fue eliminado" en la cita.
-  - Dependencias: campo `replied_message` en la respuesta del servidor.
+Ejemplo de datos del mensaje original incluidos en la respuesta:
+```json
+{ "sender_name": "Ana", "text": "¿Quedamos a las 5?" }
+```
 
-## Posibles errores en esta fase
+### 2. Respuesta a un mensaje eliminado (tombstone)
 
-1. **Reply a mensaje de otra conversación**: el `reply_to_id` referencia un mensaje de una conversación diferente.
-2. **Scroll a mensaje original fallido**: el mensaje original no está en el DOM porque está fuera de la ventana cargada (paginación futura).
-3. **La respuesta rompe la agrupación visual**: si hay varias respuestas consecutivas del mismo usuario, ¿se agrupan? Una respuesta siempre tiene la barra de cita que actúa como encabezado visual, haciéndola confusa si no muestra el nombre.
+1. Si el mensaje original fue eliminado, el campo `text` del mensaje original en el historial se conserva tal como estaba en el momento de enviar la respuesta (historial inmutable).
+2. Al mostrar la cita dentro de la burbuja de respuesta, si el mensaje original está marcado como eliminado, la cita muestra un indicador de "Este mensaje fue eliminado" en lugar del texto original.
+3. La referencia por `reply_to_id` sigue siendo válida aunque el mensaje original haya sido eliminado.
 
-## Soluciones propuestas
+### 3. Navegación a la cita
 
-1. El servicio busca el mensaje original con `MessageRepository.GetByID(replyToID)` y verifica que `msg.ConversationID == convID`. Si no coincide, `ErrMessageNotFound`.
-2. Al tocar la cita, buscar el elemento DOM por `data-seq-id`. Si no está en el DOM, hacer `GET /conversations/{id}/messages` filtrado para incluir ese seq_id y scrollear después de renderizar.
-3. Las respuestas siempre muestran el encabezado (nombre + avatar) aunque sean consecutivas del mismo emisor. La cita actúa como separador visual natural.
+1. Al pulsar sobre la cita dentro de una burbuja de respuesta, el sistema desplaza la vista hasta el mensaje original.
+2. La navegación se realiza buscando el elemento del DOM con el atributo `data-seq-id` correspondiente al mensaje original.
+3. Si el mensaje original no está visible en el viewport (por estar fuera de la ventana cargada), el sistema lo carga y luego desplaza la vista.
 
-## Errores de seguridad, límites y abuso (pendiente)
+---
 
-1. **Referencia inválida de mensaje padre**: aceptar reply a mensajes inexistentes o no visibles.
-2. **Cruce de conversación**: permitir responder a mensaje de otra conversación.
-3. **Payload malicioso**: no sanear contenido ni metadatos de respuesta.
-4. **Abuso de anidamiento**: no limitar profundidad o volumen de respuestas.
-5. **Falta de trazabilidad**: no auditar edición/borrado en hilos de respuesta.
+## Reglas de negocio
+
+- Solo se puede responder a mensajes de la misma conversación. Referenciar un mensaje de otra conversación es un error.
+- Se puede responder a cualquier mensaje de la conversación: propio, ajeno o de grupos.
+- Si el mensaje original es un tombstone (eliminado), la referencia sigue siendo válida pero la cita muestra el indicador de mensaje eliminado.
+- La respuesta obtiene su propio `seq_id` mayor al del mensaje referenciado.
+- Una respuesta no es diferente de un mensaje ordinario en cuanto a cursores, estado y unread count.
+- No existe anidamiento de respuestas: una respuesta a otra respuesta referencia el mensaje inmediato anterior, no crea una jerarquía.
+
+---
+
+## Frontend
+
+La implementación en el cliente utiliza una arquitectura **Vanilla JS** (Proyecto *Chat-Quantex*), prescindiendo de frameworks como Svelte o React.
+
+**Estructura y Flujo:**
+- **`app.js`**: Componente central que aloja el estado global y la lógica de la aplicación.
+- **Componentes (`atoms/` y `molecules/`)**: Funciones generadoras de strings HTML (ej. `createAvatar()`, `createMessageBubble()`, `createInputBar()`).
+- **Renderizado**: Se actualiza el DOM directamente inyectando los *string templates* mediante `innerHTML` o `insertAdjacentHTML`.
+- **Estilos**: Archivos `.css` asociados a cada componente en su respectiva carpeta.
+
+**Manejo de Datos de esta Fase:**
+- `app.js` captura eventos a través de Event Listeners directos.
+- Al procesar la respuesta del servidor o WebSocket, se reconstruyen partes de la UI llamando a las funciones `createX()` correspondientes sin Virtual DOM.
 
 ## Definition of Done
 
-- [ ] Responder a un mensaje muestra la cita en la burbuja del receptor.
-- [ ] Tocar la cita hace scroll al mensaje original.
-- [ ] Respuesta a mensaje eliminado muestra "Este mensaje fue eliminado" en la cita.
-- [ ] Reply a mensaje de otra conversación devuelve error 404/400.
-- [ ] La respuesta tiene su propio `seq_id` y actualiza los cursores normalmente.
+- [ ] Responder a un mensaje crea un nuevo mensaje con `reply_to_id` y `seq_id` propio.
+- [ ] El servidor valida que el mensaje referenciado pertenece a la misma conversación.
+- [ ] La respuesta JSON incluye `replied_message` con los datos del mensaje original.
+- [ ] La cita en la burbuja de respuesta permite navegar al mensaje original con un clic.
+- [ ] Respuesta a un mensaje eliminado muestra "Este mensaje fue eliminado" en la cita.
+- [ ] Cancelar la `reply bar` limpia la referencia sin enviar el mensaje.
+- [ ] El `seq_id` de la respuesta es siempre mayor al del mensaje referenciado.

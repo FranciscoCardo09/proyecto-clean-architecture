@@ -1,64 +1,85 @@
-# Fase 4 — Cursor de Lectura y Delivery
+# Fase 4 — Cursores de Entrega y Lectura
 
-## Objetivo de la fase
+## Objetivo
 
-Almacenar por cada usuario y conversación hasta qué número de secuencia leyó (`LastReadSeq`) y hasta qué número recibió su dispositivo (`LastDeliveredSeq`). Esta es la base del sistema de estados: sin cursores, no hay forma de derivar si un mensaje está en sent, delivered o read.
+Esta fase introduce los cursores: estructuras que registran, por cada par usuario-conversación, hasta qué número de secuencia fue entregado el mensaje al dispositivo (`last_delivered_seq`) y hasta qué número lo leyó el usuario (`last_read_seq`). Sin cursores, no hay forma de derivar si un mensaje está en estado "enviado", "entregado" o "leído", ni de calcular cuántos mensajes no leídos tiene una conversación. Es la base del sistema de estados de mensaje que se completa en fases posteriores.
 
 ## Estado: Incompleto
 
-## Tareas
+## Dependencias: Fase 3
 
-- [ ] **Entidad `ReadCursor` en domain**
-  - Descripción: crear `domain/cursor/cursor.go` con campos `ConversationID`, `UserID`, `LastReadSeq int64`, `LastDeliveredSeq int64`. Métodos `AdvanceRead(seq int64) bool` y `AdvanceDelivery(seq int64) bool` que solo avanzan si el nuevo valor es mayor al actual.
-  - Criterios de aceptación: `AdvanceRead(50)` en un cursor con `LastReadSeq=60` devuelve `false` y no modifica el cursor. `AdvanceRead(70)` devuelve `true` y actualiza a 70.
-  - Dependencias: Fase 3.
+---
 
-- [ ] **Interfaz `CursorRepository` en domain**
-  - Descripción: `Upsert(cursor ReadCursor) error` y `Get(conversationID, userID string) (ReadCursor, error)`.
-  - Criterios de aceptación: `Upsert` crea el cursor si no existe; si existe, actualiza solo si el nuevo valor es mayor (usando GREATEST semántico). `Get` de un cursor inexistente devuelve un cursor vacío con seq=0, no error.
-  - Dependencias: entidad ReadCursor.
+## Comportamiento del sistema
 
-- [ ] **Implementación en memoria de `CursorRepository`**
-  - Descripción: `client/persistence/memory/cursor_repository.go`. Mapa `map[string]ReadCursor` donde la clave es `conversationID:userID`.
-  - Criterios de aceptación: `Upsert` con seq menor al actual no retrocede el cursor. Concurrencia segura con RWMutex.
-  - Dependencias: interfaz CursorRepository.
+### 1. Estructura del cursor
 
-- [ ] **Endpoints REST de cursor**
-  - Descripción: `PUT /conversations/{id}/read` recibe `{"last_read_seq": N}`, actualiza el cursor del usuario (header `X-User-ID`). `GET /conversations/{id}/read` devuelve el cursor actual.
-  - Criterios de aceptación: `PUT` con seq menor al actual devuelve 200 pero no modifica el cursor. `GET` de cursor inexistente devuelve `{last_read_seq: 0, last_delivered_seq: 0}`, no 404.
-  - Dependencias: implementación en memoria, ChatService.
+Cada cursor pertenece a un par (usuario, conversación) y contiene dos contadores:
 
-- [ ] **Invariante: `LastDeliveredSeq >= LastReadSeq`**
-  - Descripción: el repositorio no debe permitir que `LastReadSeq > LastDeliveredSeq`. Si se actualiza el read cursor, actualizar también el delivered si es necesario.
-  - Criterios de aceptación: `Upsert` con `LastReadSeq=60, LastDeliveredSeq=50` auto-corrige a `LastDeliveredSeq=60`.
-  - Dependencias: entidad ReadCursor.
+- `last_delivered_seq`: el `seq_id` más alto que el dispositivo del usuario ha acusado como recibido.
+- `last_read_seq`: el `seq_id` más alto que el usuario ha marcado como leído.
 
-## Posibles errores en esta fase
+```json
+{ "user_id": "uid-a", "conversation_id": "conv-1", "last_delivered_seq": 5, "last_read_seq": 3 }
+```
 
-1. **`Get` devuelve error para cursor inexistente**: el llamador tiene que manejar el caso "no existe" cada vez, generando código repetitivo y posibles nil panics.
-2. **Upsert sin GREATEST semántico**: si el Upsert sobreescribe directamente, un ACK tardío puede retroceder el cursor.
-3. **Clave del mapa no canónica**: usar `userID:conversationID` en vez de `conversationID:userID` o viceversa causa inconsistencias si se construye la clave de formas distintas en distintos lugares.
-4. **No actualizar delivered al avanzar read**: viola la invariante y puede producir estados incoherentes al derivar status.
+### 2. Consulta del cursor
 
-## Soluciones propuestas
+1. El cliente puede consultar el cursor de un usuario en una conversación.
+2. Si el cursor no existe aún (ningún mensaje entregado ni leído), el servidor devuelve un cursor con ambos valores en 0; no devuelve 404.
 
-1. `Get` devuelve un `ReadCursor` vacío (con seq=0) si no existe, nunca error por "not found". Solo devuelve error en fallo de infraestructura.
-2. `Upsert` usa `MAX(current, new)` para ambos campos antes de guardar.
-3. Definir una función helper `cursorKey(convID, userID string) string` y usarla en todos los métodos del repositorio.
-4. En `AdvanceRead`, si `seq > LastDeliveredSeq`, también actualizar `LastDeliveredSeq = seq`.
+### 3. Avance del cursor de entrega (delivery)
 
-## Errores de seguridad, límites y abuso (pendiente)
+1. Cuando el dispositivo de un usuario recibe un mensaje por WebSocket, el frontend envía automáticamente un acuse de recibo al servidor.
+2. El servidor actualiza `last_delivered_seq` al valor indicado, siempre que sea mayor al valor actual.
+3. Si el valor enviado es menor o igual al actual, el servidor responde 200 pero no modifica el cursor.
 
-1. **ACK falsificado**: aceptar cursores enviados para otra conversación.
-2. **Escalada de lectura**: avanzar `read`/`delivery` sin validar pertenencia.
-3. **Saltos inválidos de cursor**: permitir retrocesos o saltos inconsistentes.
-4. **Flood de ACKs**: no limitar frecuencia de actualizaciones por cliente.
-5. **Sin rastro de cambios**: falta de auditoría de avance de cursores.
+### 4. Avance del cursor de lectura (read)
+
+1. El cliente envía un acuse de lectura indicando hasta qué `seq_id` el usuario ha leído.
+2. El servidor actualiza `last_read_seq` al valor indicado, siempre que sea mayor al actual.
+3. Si al avanzar `last_read_seq` su nuevo valor supera `last_delivered_seq`, el servidor también avanza `last_delivered_seq` para mantener la invariante.
+4. La implementación del `read_ack` desde el frontend se completa en la fase 8; en esta fase se define la lógica de servidor.
+
+### 5. Persistencia del cursor
+
+1. Si el cursor no existe al hacer un upsert, se crea con los valores indicados.
+2. Si ya existe, solo se actualizan los campos cuyo nuevo valor es mayor al actual (semántica GREATEST).
+3. Un ACK tardío o duplicado no puede retroceder ningún cursor.
+
+---
+
+## Reglas de negocio
+
+- Los cursores solo avanzan; nunca retroceden (monotónicos).
+- `last_delivered_seq >= last_read_seq` siempre. Si se avanza `last_read_seq` por encima de `last_delivered_seq`, el servidor corrige automáticamente `last_delivered_seq` al mismo valor.
+- Un cursor que no existe se trata como si existiera con ambos valores en 0.
+- El cursor pertenece al par (usuario, conversación); el mismo usuario puede tener cursores distintos en conversaciones distintas.
+- Solo el propio usuario puede avanzar su cursor; no se puede avanzar el cursor de otro usuario.
+- El `read_ack` desde el frontend no se implementa en esta fase (se difiere a fase 8); el servidor ya debe soportarlo.
+
+---
+
+## Frontend
+
+La implementación en el cliente utiliza una arquitectura **Vanilla JS** (Proyecto *Chat-Quantex*), prescindiendo de frameworks como Svelte o React.
+
+**Estructura y Flujo:**
+- **`app.js`**: Componente central que aloja el estado global y la lógica de la aplicación.
+- **Componentes (`atoms/` y `molecules/`)**: Funciones generadoras de strings HTML (ej. `createAvatar()`, `createMessageBubble()`, `createInputBar()`).
+- **Renderizado**: Se actualiza el DOM directamente inyectando los *string templates* mediante `innerHTML` o `insertAdjacentHTML`.
+- **Estilos**: Archivos `.css` asociados a cada componente en su respectiva carpeta.
+
+**Manejo de Datos de esta Fase:**
+- `app.js` captura eventos a través de Event Listeners directos.
+- Al procesar la respuesta del servidor o WebSocket, se reconstruyen partes de la UI llamando a las funciones `createX()` correspondientes sin Virtual DOM.
 
 ## Definition of Done
 
 - [ ] `AdvanceRead` y `AdvanceDelivery` nunca retroceden el cursor.
-- [ ] `Get` de cursor inexistente devuelve cursor con seq=0, no error.
-- [ ] `PUT /conversations/{id}/read` es idempotente: enviarlo dos veces con el mismo valor no cambia el estado.
-- [ ] Invariante `LastDeliveredSeq >= LastReadSeq` se mantiene en todos los casos.
-- [ ] Tests unitarios de AdvanceRead/AdvanceDelivery con casos de retroceso.
+- [ ] `Get` de un cursor inexistente devuelve un cursor con ambos valores en 0, no error.
+- [ ] `PUT` del cursor de entrega es idempotente: enviarlo dos veces con el mismo valor no cambia el estado.
+- [ ] La invariante `last_delivered_seq >= last_read_seq` se mantiene en todos los casos, incluyendo cuando se avanza `last_read_seq` por encima de `last_delivered_seq`.
+- [ ] Tests unitarios de avance y retroceso de cursores pasan, incluyendo casos de intento de retroceso.
+- [ ] El badge de no leídos en el sidebar se calcula correctamente a partir de `last_seq - last_read_seq`.
+- [ ] El delivery ACK se envía automáticamente al recibir mensajes ajenos por WebSocket.

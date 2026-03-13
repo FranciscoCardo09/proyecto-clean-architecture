@@ -1,72 +1,89 @@
 # Fase 5 — Estado Derivado de Mensajes
 
-## Objetivo de la fase
+## Objetivo
 
-Calcular el estado visible de cada mensaje (`sent`/`delivered`/`read`) en tiempo de consulta, comparando el `seq_id` del mensaje contra los cursores del receptor.
-No se persiste un campo `status` en el mensaje: el estado es siempre derivado.
+Esta fase introduce la lógica para calcular el estado visible de cada mensaje (`enviado`, `entregado`, `leido`) en tiempo de consulta, comparando el `seq_id` del mensaje contra los cursores del receptor. El estado nunca se almacena como campo en la base de datos; es siempre una propiedad derivada. Esto garantiza que el estado refleje siempre la realidad actual de los cursores sin necesidad de migraciones ni actualizaciones masivas.
 
 ## Estado: Incompleto
 
-## Tareas
+## Dependencias: Fase 4
 
-- [ ] **Función `DeriveStatus` en domain**
-  - Descripción: crear `domain/message/status.go` con `DeriveStatus(msg Message, requestingUserID string, otherCursor ReadCursor) string`.
-  - Devuelve: `"sent"`, `"delivered"` o `"read"`.
-  - Criterios de aceptación:
-    - Si `msg.SenderID == requestingUserID` y `msg.SeqID <= otherCursor.LastReadSeq` → `"read"`.
-    - Si `msg.SenderID == requestingUserID` y `msg.SeqID <= otherCursor.LastDeliveredSeq` → `"delivered"`.
-    - Si `msg.SenderID == requestingUserID` y no aplica lo anterior → `"sent"`.
-    - Si `msg.SenderID != requestingUserID` (mensaje recibido por quien consulta) → `"read"`.
-  - Dependencias: Fase 4.
+---
 
-- [ ] **`GET /conversations/{id}/messages` incluye `status` calculado**
-  - Descripción: el handler consulta cursores del otro participante y llama `DeriveStatus` antes de serializar.
-  - Criterios de aceptación:
-    - La respuesta JSON incluye `"status"` en cada mensaje.
-    - Para mensajes propios: estado según cursores del otro.
-    - Para mensajes del otro: estado `"read"`.
-  - Dependencias: `DeriveStatus`, `CursorRepository`.
+## Comportamiento del sistema
 
-- [ ] **El handler identifica correctamente al otro participante**
-  - Descripción: usando `X-User-ID`, el handler determina quién consulta, identifica al otro participante y carga su cursor.
-  - Criterios de aceptación:
-    - Si consulta Juan, usa cursor de Pedro.
-    - Si consulta Pedro, usa cursor de Juan.
-  - Dependencias: `ConversationRepository`, `CursorRepository`.
+### 1. Función pura de derivación de estado
 
-- [ ] **`ChatService` como orquestador multi-repositorio**
-  - Descripción: `ChatService` recibe `MessageRepository`, `ConversationRepository`, `CursorRepository`, `UserRepository` por inyección de dependencias.
-  - Criterios de aceptación:
-    - Está en `domain/service.go`.
-    - `domain/` no importa nada de `client/`.
-    - Se puede testear con stubs de interfaces.
-  - Dependencias: fases previas.
+El sistema cuenta con una función pura `DeriveStatus(msg Message, requestingUserID string, otherCursor ReadCursor, receiverReceiptsEnabled bool) → "sent"|"delivered"|"read"` definida en `domain/message/status.go`. Recibe el mensaje completo (incluyendo `Message.SeqID` y `Message.SenderID`), el identificador del usuario que realiza la consulta, el cursor del otro participante (campos `ReadCursor.LastReadSeq` y `ReadCursor.LastDeliveredSeq`) y el flag de recibos. Calcula y devuelve el estado visible sin ningún efecto secundario.
 
-## Posibles errores en esta fase
+Las reglas de cálculo son las siguientes:
 
-1. **`DeriveStatus` en handler en vez de domain**: se fuga lógica de negocio fuera del dominio.
-2. **Estado incorrecto en mensajes recibidos**: no respetar que para quien consulta esos mensajes figuran como `read`.
-3. **Cursor equivocado**: usar cursor de quien consulta en vez del otro participante.
-4. **N+1 de cursores**: pedir cursor por cada mensaje en vez de una sola vez por conversación.
+1. Si `Message.SenderID != requestingUserID` (el que consulta no es el emisor), el estado devuelto es siempre `"leido"`. El receptor siempre ve sus mensajes recibidos como leídos.
+2. Si el mensaje es propio, `receiverReceiptsEnabled=true` y `Message.SeqID <= ReadCursor.LastReadSeq`, el estado es `"leido"`.
+3. Si el mensaje es propio y `Message.SeqID <= ReadCursor.LastDeliveredSeq`, el estado es `"entregado"`.
+4. Si no se cumple ninguna condición anterior, el estado es `"enviado"`.
 
-## Soluciones propuestas
+Cuando `receiverReceiptsEnabled=false`, el estado máximo que puede ver el emisor es `"entregado"`, aunque `ReadCursor.LastReadSeq` esté avanzado.
 
-1. Mantener `DeriveStatus` como función pura en `domain/message/status.go`.
-2. Aplicar regla explícita: si `msg.SenderID != requestingUserID`, devolver `"read"`.
-3. Resolver `otherUserID` desde la conversación y cargar ese cursor.
-4. Cargar cursor una sola vez antes de iterar mensajes.
+### 2. Errores de dominio transversales
 
-## Errores de seguridad, límites y abuso (pendiente)
+El sistema define dos errores de dominio reutilizables por todas las operaciones que requieren membresía, declarados en `domain/`:
 
-1. **Estado filtrado indebidamente**: exponer estado de mensajes a usuarios no autorizados.
-2. **Derivación con cursor incorrecto**: usar cursor de actor equivocado.
-3. **Inconsistencia por carreras**: derivar estados sobre datos no sincronizados.
-4. **Falta de límites en listados**: permitir consultas masivas sin paginación estricta.
-5. **Observabilidad insuficiente**: no registrar inconsistencias de estado derivado.
+- `ErrForbidden`: se devuelve cuando el usuario no es participante de la conversación.
+- `ErrNotFound`: se devuelve cuando la conversación no existe.
+
+Los handlers HTTP en `client/server/rest/handler.go` mapean estos errores a los códigos HTTP correspondientes: `ErrForbidden` → HTTP 403 y `ErrNotFound` → HTTP 404.
+
+### 3. Verificación de participación
+
+Antes de ejecutar cualquier operación sobre una conversación, el servicio invoca el método interno `assertParticipant(conv Conversation, userID string) error`. Para conversaciones 1:1 comprueba si `userID` coincide con `Conversation.Participant1` o `Conversation.Participant2`. Para grupos comprueba si aparece en `Conversation.Members`. Si la conversación no existe devuelve `ErrNotFound`; si existe pero el usuario no es miembro devuelve `ErrForbidden`.
+
+### 4. Endpoint de mensajes con estado calculado
+
+El endpoint `GET /conversations/{id}/messages` (HTTP 200 en éxito, 403 si no participante, 404 si la conversación no existe) devuelve cada mensaje con un campo `status` calculado. El handler identifica al usuario que consulta mediante la cabecera `X-User-ID`, determina quién es el otro participante, carga el cursor de ese otro participante una sola vez llamando a `CursorRepository.GetByUserAndConversation(userID, convID)`, y aplica `DeriveStatus` a cada mensaje en la iteración. El cursor se carga una única vez por consulta, no una vez por mensaje.
+
+Ejemplo de un elemento en la respuesta:
+
+
+> *[Architectural Note: Detailed implementation code for json omitted. This section defines the protocol, state transitions, and expected interactions within the system.]*
+
+
+### 5. Orquestación mediante Caso de uso (`app/`)
+
+`Caso de uso (`app/`)` actúa como orquestador único que recibe por inyección de dependencias las interfaces `MessageRepository`, `ConversationRepository`, `CursorRepository` y `UserRepository`, todas definidas en `domain/`. Toda la lógica de negocio reside en `domain/`, que no importa nada de `client/`.
+
+---
+
+## Reglas de negocio
+
+- El estado de un mensaje es siempre derivado en tiempo de consulta por `DeriveStatus`, nunca persistido como campo en la base de datos.
+- Los mensajes recibidos (`Message.SenderID != requestingUserID`) siempre aparecen con estado `"leido"` para quien los consulta.
+- Si `receiverReceiptsEnabled=false`, el emisor ve como máximo `"entregado"`, aunque `ReadCursor.LastReadSeq` esté avanzado.
+- El cursor que se pasa a `DeriveStatus` es el del otro participante (`ReadCursor` del receptor), nunca el del solicitante.
+- `CursorRepository.GetByUserAndConversation` se llama una única vez por solicitud para evitar N+1 consultas.
+- `ErrForbidden` (HTTP 403) se devuelve a cualquier usuario que intente consultar una conversación donde no participa.
+- `ErrNotFound` (HTTP 404) se devuelve cuando la conversación no existe.
+- `domain/` compila sin importar ningún paquete de `client/`.
+
+---
+
+## Frontend
+
+La implementación en el cliente utiliza una arquitectura **Vanilla JS** (Proyecto *Chat-Quantex*), prescindiendo de frameworks como Svelte o React.
+
+**Estructura y Flujo:**
+- **`app.js`**: Componente central que aloja el estado global y la lógica de la aplicación.
+- **Componentes (`atoms/` y `molecules/`)**: Funciones generadoras de strings HTML (ej. `createAvatar()`, `createMessageBubble()`, `createInputBar()`).
+- **Renderizado**: Se actualiza el DOM directamente inyectando los *string templates* mediante `innerHTML` o `insertAdjacentHTML`.
+- **Estilos**: Archivos `.css` asociados a cada componente en su respectiva carpeta.
+
+**Manejo de Datos de esta Fase:**
+- `app.js` captura eventos a través de Event Listeners directos.
+- Al procesar la respuesta del servidor o WebSocket, se reconstruyen partes de la UI llamando a las funciones `createX()` correspondientes sin Virtual DOM.
 
 ## Definition of Done
 
 - [ ] `DeriveStatus` existe en `domain/message/status.go` como función pura.
 - [ ] `GET /conversations/{id}/messages` devuelve estados correctos según cursores.
-- [ ] Hay tests unitarios de `DeriveStatus` para `read`, `delivered`, `sent` y mensaje recibido.
+- [ ] Hay tests unitarios de `DeriveStatus` para `leido`, `entregado`, `enviado` y mensaje recibido.
 - [ ] `domain/` compila sin importar `client/`.
