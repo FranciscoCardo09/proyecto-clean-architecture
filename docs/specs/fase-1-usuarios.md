@@ -14,53 +14,61 @@ Esta fase introduce la entidad `User` como base de toda la identidad en el siste
 
 ### 1. Registro de usuario
 
-1. El cliente envía `POST /users` con `{"name": "María"}`. El servidor valida que `User.Name` tenga entre 2 y 30 caracteres; si no cumple, devuelve `ErrEmptyName` o un error de longitud y responde `400`.
-2. Si la validación es exitosa, el servidor genera un UUID v4 como valor de `User.ID`.
-3. El servidor persiste el usuario vía `UserRepository.Save(User) error` y responde `201`:
+1. El cliente envía una solicitud de registro con un nombre.
+2. El servidor valida que el nombre tenga entre 2 y 30 caracteres.
+3. Si la validación falla, el servidor responde con error 400.
+4. Si la validación es exitosa, el servidor genera un UUID v4 como identificador único del usuario.
+5. El servidor persiste el usuario y responde con 201 junto a los datos del usuario creado:
 
 ```json
 { "id": "a1b2c3...", "name": "María" }
 ```
-
-4. Dos usuarios pueden tener el mismo `User.Name`; el sistema los distingue por `User.ID`.
+Tests
+6. Dos usuarios pueden tener el mismo nombre; el sistema los distingue por ID.
 
 ### 2. Listado de usuarios
 
-1. `GET /users → 200` devuelve un array de objetos `{ id, name }`. No requiere `X-User-ID`.
-2. El handler llama a `UserRepository.GetAll() ([]User, error)` y serializa el resultado.
+1. Cualquier cliente puede solicitar la lista de todos los usuarios registrados.
+2. El servidor responde con un array de objetos `{ id, name }`.
+3. No se requiere header de identificación para este endpoint.
 
 ### 3. Identificación por header
 
 1. Todos los endpoints que modifican estado o acceden a recursos privados requieren el header `X-User-ID`.
-2. Si el header está ausente, el servidor responde `400` sin llegar a ejecutar lógica de dominio.
-3. El handler extrae `User.ID` del header y lo pasa a la Capa de aplicación / Casos de uso (`app/`) para validar que el usuario exista vía `UserRepository.GetByID(id string) (User, error)`; si no existe, devuelve `ErrUserNotFound`.
+2. Si el header está ausente en un endpoint que lo requiere, el servidor responde con 400.
+3. El valor del header es el UUID del usuario que realiza la acción.
 
 ---
 
 ## Reglas de negocio
 
-- `User.Name` debe tener entre 2 y 30 caracteres (inclusive); longitud fuera de rango produce `ErrEmptyName` o error de validación.
-- `User.ID` es generado exclusivamente por el servidor (UUID v4); el cliente nunca propone su propio ID.
-- Dos usuarios pueden compartir el mismo `User.Name`; no hay restricción de unicidad en el nombre.
-- El header `X-User-ID` es obligatorio en todos los endpoints que no sean consultas públicas; su ausencia produce `400`.
-- `UserRepository` debe implementar: `Save(User) error`, `GetByID(id string) (User, error)`, `GetAll() ([]User, error)`.
-- Un usuario, una vez creado, no puede ser eliminado en esta fase; no existe endpoint `DELETE /users/{id}`.
+- El nombre de usuario debe tener entre 2 y 30 caracteres (inclusive).
+- El UUID es generado exclusivamente por el servidor; el cliente nunca propone su propio ID.
+- Dos usuarios pueden compartir el mismo nombre; no hay restricción de unicidad en el nombre.
+- El header `X-User-ID` es obligatorio en todos los endpoints que no sean consultas públicas.
+- Un usuario, una vez creado, no puede ser eliminado en esta fase.
 
 ---
 
 ## Frontend
 
-La implementación en el cliente utiliza una arquitectura **Vanilla JS** (Proyecto *Chat-Quantex*), prescindiendo de frameworks como Svelte o React.
+### Interfaz en Vanilla JS
 
-**Estructura y Flujo:**
-- **`app.js`**: Componente central que aloja el estado global y la lógica de la aplicación.
-- **Componentes (`atoms/` y `molecules/`)**: Funciones generadoras de strings HTML (ej. `createAvatar()`, `createMessageBubble()`, `createInputBar()`).
-- **Renderizado**: Se actualiza el DOM directamente inyectando los *string templates* mediante `innerHTML` o `insertAdjacentHTML`.
-- **Estilos**: Archivos `.css` asociados a cada componente en su respectiva carpeta.
+Como el frontend se basa puramente en Vanilla JS (sin frameworks), la lógica de ruteo e inicialización reside en `app.js`.
 
-**Manejo de Datos de esta Fase:**
-- `app.js` captura eventos a través de Event Listeners directos.
-- Al procesar la respuesta del servidor o WebSocket, se reconstruyen partes de la UI llamando a las funciones `createX()` correspondientes sin Virtual DOM.
+- **Pantalla de login**: Cuando la aplicación arranca (`window.onload` o el script de `app.js` es interpretado), si no existe un `user_id` en `localStorage`, se inyecta en el DOM (en el contenedor principal de `index.html`) un formulario crudo para registrar el nombre.
+- **Flujo de app.js**: 
+  1. Se adosa un EventListener al formulario.
+  2. La validación (2 a 30 caracteres) se hace mediante un `if (name.length < 2 || name.length > 30)` en `app.js` y muestra error en un div crudo si falla.
+  3. Si es correcto, utiliza `fetch('/users')` para hacer el `POST`.
+  4. La respuesta 201 deposita el `{id, name}` en `localStorage` y actualiza la variable de estado global `window.currentUser` en `app.js`.
+  5. Se re-crea la vista inyectando el layout principal del chat (escondiendo el login y mostrando el `sidebar` y `chat-area`).
+
+### Helper de peticiones
+
+En `app.js` o un archivo de utilidades importado, se define un wrapper genérico `apiFetch()` envolviendo el `fetch` nativo del navegador que lee el `window.currentUser.id` y siempre de forma transparente inyecta el header `X-User-ID: <id>`, para acoplarse con la necesidad de autenticación de la fase.
+
+---
 
 ## Definition of Done
 

@@ -51,17 +51,16 @@ Ejemplo de datos del mensaje original incluidos en la respuesta:
 
 ## Frontend
 
-La implementación en el cliente utiliza una arquitectura **Vanilla JS** (Proyecto *Chat-Quantex*), prescindiendo de frameworks como Svelte o React.
+La implementación en el cliente utiliza una arquitectura **Vanilla JS** (Proyecto *Chat-Quantex*).
 
-**Estructura y Flujo:**
-- **`app.js`**: Componente central que aloja el estado global y la lógica de la aplicación.
-- **Componentes (`atoms/` y `molecules/`)**: Funciones generadoras de strings HTML (ej. `createAvatar()`, `createMessageBubble()`, `createInputBar()`).
-- **Renderizado**: Se actualiza el DOM directamente inyectando los *string templates* mediante `innerHTML` o `insertAdjacentHTML`.
-- **Estilos**: Archivos `.css` asociados a cada componente en su respectiva carpeta.
+**Responsabilidades de app.js en esta fase:**
+- Delegar un EventListener sobre el DOM de los mensajes para detectar el "Click derecho" o "Doble click", que despliegue el menú de acciones con la opción "Responder".
+- Al interactuar con "Responder", retener en memoria de `app.js` (`window.activeReply` por ejemplo) el JSON del mensaje original apuntado. 
+- Transicionar el payload en POST o WS adjuntando esa metadata (`reply_to`) al mandar el mensaje definitivo y de forma síncrona limpiar la variable local.
 
-**Manejo de Datos de esta Fase:**
-- `app.js` captura eventos a través de Event Listeners directos.
-- Al procesar la respuesta del servidor o WebSocket, se reconstruyen partes de la UI llamando a las funciones `createX()` correspondientes sin Virtual DOM.
+**Uso de moléculas en la vista:**
+- **`InputBar` (`molecules/InputBar/`)**: Cuando un usuario da click en "Responder", `app.js` instruye a regenerar o inyectar HTML (`insertAdjacentHTML`) por *encima* del input de texto de la barra. Este banner muestra el nombre de a quién respondés y un extracto de su texto, sumado a un "botón X" que limpia el DOM y purga el respectivo State global de reply.
+- **`MessageBubble` (`molecules/MessageBubble/`)**: La función constructora es actualizada en su firma (`createMessageBubble(msg, opts)`). Si el nodo `msg.reply_to` tiene data adjunta proveniente del backend, internamente devuelve un `<div class="reply-wrapper">` encimado al span del texto, pintando un cuadro recuadrado y opaco referenciando al mensaje. Idealmente, envuelve su texto en un `<a href="#msg-id">` para permitir click y auto-scroll hacia la historia.
 
 ## Definition of Done
 

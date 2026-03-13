@@ -60,17 +60,15 @@ El contrato del endpoint:
 
 ## Frontend
 
-La implementación en el cliente utiliza una arquitectura **Vanilla JS** (Proyecto *Chat-Quantex*), prescindiendo de frameworks como Svelte o React.
+La implementación en el cliente utiliza una arquitectura **Vanilla JS** (Proyecto *Chat-Quantex*).
 
-**Estructura y Flujo:**
-- **`app.js`**: Componente central que aloja el estado global y la lógica de la aplicación.
-- **Componentes (`atoms/` y `molecules/`)**: Funciones generadoras de strings HTML (ej. `createAvatar()`, `createMessageBubble()`, `createInputBar()`).
-- **Renderizado**: Se actualiza el DOM directamente inyectando los *string templates* mediante `innerHTML` o `insertAdjacentHTML`.
-- **Estilos**: Archivos `.css` asociados a cada componente en su respectiva carpeta.
+**Responsabilidades de app.js en esta fase:**
+- En el panel de "Settings" principal (posiblemente un div inyectado por sobre el Sidebar), el usuario encontrará un "checkbox" manipulado vía listener que dispara una llamada `PUT` al backend modificando sus preferencias para ocultar el "Leído" a los demás.
+- **Importante:** Aunque el Backend capa esto, el EventListener del `IntersectionObserver` *no debe apagarse* del lado del JS. El Frontend tiene que *seguir avanzando su cursor* (haciendo el PUT correspondiente) para borrar la insignia local del Sidebar ("Múltiples No Leídos"), delegando 100% en el backend si el aviso visual es re-transmitido al compañero.
+- En caso de detectar que `window.currentUser.read_receipts_enabled` es falso, la vista de las burbujas (MessageBubble) encripta y evita pintar doble tilde azul en los mensajes emanados al exterior para dar simetría.
 
-**Manejo de Datos de esta Fase:**
-- `app.js` captura eventos a través de Event Listeners directos.
-- Al procesar la respuesta del servidor o WebSocket, se reconstruyen partes de la UI llamando a las funciones `createX()` correspondientes sin Virtual DOM.
+**Uso de moléculas en la vista:**
+- **`MessageStatus`**: Como la respuesta en crudo de `messages` o eventos traerá status "delivered" incluso cuando la otra persona ya lo haya cursoreado (gracias al bloqueo en dominio de esta fase), el átomo nativo `createMessageStatus()` no necesita cambios. Ignorante de la privacidad, su input dirá "delivered" y pintará las tildes grises. Todo sucede transparentemente desde el diseño del DOM y el Backend.
 
 ## Definition of Done
 

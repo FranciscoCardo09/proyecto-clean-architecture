@@ -71,17 +71,16 @@ Ejemplo mínimo de petición:
 
 ## Frontend
 
-La implementación en el cliente utiliza una arquitectura **Vanilla JS** (Proyecto *Chat-Quantex*), prescindiendo de frameworks como Svelte o React.
+La implementación en el cliente utiliza una arquitectura **Vanilla JS** (Proyecto *Chat-Quantex*).
 
-**Estructura y Flujo:**
-- **`app.js`**: Componente central que aloja el estado global y la lógica de la aplicación.
-- **Componentes (`atoms/` y `molecules/`)**: Funciones generadoras de strings HTML (ej. `createAvatar()`, `createMessageBubble()`, `createInputBar()`).
-- **Renderizado**: Se actualiza el DOM directamente inyectando los *string templates* mediante `innerHTML` o `insertAdjacentHTML`.
-- **Estilos**: Archivos `.css` asociados a cada componente en su respectiva carpeta.
+**Responsabilidades de app.js en esta fase:**
+- El handler que mapea la lista del Sidebar (llamado en `app.js` tras recibir `/conversations`) recibe soporte para procesar entidades con `is_group=true` o equivalente, pasándoselo al render.
+- Al abrir un grupo y renderizar los mensajes pasados o persistentes, ahora la lógica extrae el campo `sender_name` inyectado por el backend para cada mensaje y se lo inyecta a la burbuja visual para aclarar quién habla.
 
-**Manejo de Datos de esta Fase:**
-- `app.js` captura eventos a través de Event Listeners directos.
-- Al procesar la respuesta del servidor o WebSocket, se reconstruyen partes de la UI llamando a las funciones `createX()` correspondientes sin Virtual DOM.
+**Uso de moléculas en la vista:**
+- **`Avatar` (`atoms/Avatar/`)**: Soportar un renderizado especial para grupos si falla el thumbnail (un icono de "múltiples personas" o iniciales conjuntas).
+- **`ParticipantItem` (`molecules/ParticipantItem/`)**: Cuando se muestra el Sidebar, para grupos, imprimir un subtítulo en su sub-nodo HTML listando "Participantes: Alice, Bob...", diferenciándolo visualmente de un diálogo directo 1-1.
+- **`MessageBubble` (`molecules/MessageBubble/`)**: La función constructora ahora presta especial atención al parámetro `sender`. Si estamos en grupo (y el sender es remoto), inyecta en el string HTML un `<span>` chiquito al principio de la burbuja mostrando el nombre del usuario y le asigna estáticamente un color a ese nombre (pasado por parámetro) para tener un ancla de lectura visual.
 
 ## Definition of Done
 

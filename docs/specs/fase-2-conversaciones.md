@@ -64,17 +64,18 @@ Esta fase introduce la entidad `Conversation` que vincula a dos usuarios en un c
 
 ## Frontend
 
-La implementación en el cliente utiliza una arquitectura **Vanilla JS** (Proyecto *Chat-Quantex*), prescindiendo de frameworks como Svelte o React.
+La implementación en el cliente utiliza una arquitectura **Vanilla JS** (Proyecto *Chat-Quantex*).
 
-**Estructura y Flujo:**
-- **`app.js`**: Componente central que aloja el estado global y la lógica de la aplicación.
-- **Componentes (`atoms/` y `molecules/`)**: Funciones generadoras de strings HTML (ej. `createAvatar()`, `createMessageBubble()`, `createInputBar()`).
-- **Renderizado**: Se actualiza el DOM directamente inyectando los *string templates* mediante `innerHTML` o `insertAdjacentHTML`.
-- **Estilos**: Archivos `.css` asociados a cada componente en su respectiva carpeta.
+**Responsabilidades de app.js en esta fase:**
+- Al cargarse la vista del chat principal, **`app.js`** dispara un `GET /conversations` para obtener la lista de los chats del usuario actual.
+- Mantener la lista de usuarios globales y cruzarla con los participantes del uno a uno, para mostrar el "nombre del otro participante".
+- Gestionar un listener de clicks sobre la lista de participantes o un botón de "Nueva conversación" que dispare `POST /conversations` con el `id` seleccionado para abrir un chat directo.
 
-**Manejo de Datos de esta Fase:**
-- `app.js` captura eventos a través de Event Listeners directos.
-- Al procesar la respuesta del servidor o WebSocket, se reconstruyen partes de la UI llamando a las funciones `createX()` correspondientes sin Virtual DOM.
+**Uso de moléculas de UI:**
+Para renderizar el panel lateral (Sidebar), el sistema itera sobre la lista de conversaciones y llama repetidamente a la función pura **`createParticipantItem(participant, role)`** (de `molecules/ParticipantItem/`). 
+1. `createParticipantItem` construirá el string HTML retornando un wrapper con el nombre y en su interior usará **`createAvatar(initials, color, online)`** referenciando al átomo de `Avatar/`.
+2. Ese listado concatenado de strings se inyecta en una sola operación en el DOM: `document.getElementById('sidebar-list').innerHTML = listHTML;`.
+3. El frontend simplemente mostrará un contenedor central en blanco cuando recién se seleccione una converación, a la espera que fases futuras injecten los mensajes.
 
 ## Definition of Done
 

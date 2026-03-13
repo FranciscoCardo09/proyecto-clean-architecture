@@ -69,17 +69,16 @@ Ejemplo de un elemento en la respuesta:
 
 ## Frontend
 
-La implementación en el cliente utiliza una arquitectura **Vanilla JS** (Proyecto *Chat-Quantex*), prescindiendo de frameworks como Svelte o React.
+La implementación en el cliente utiliza una arquitectura **Vanilla JS** (Proyecto *Chat-Quantex*).
 
-**Estructura y Flujo:**
-- **`app.js`**: Componente central que aloja el estado global y la lógica de la aplicación.
-- **Componentes (`atoms/` y `molecules/`)**: Funciones generadoras de strings HTML (ej. `createAvatar()`, `createMessageBubble()`, `createInputBar()`).
-- **Renderizado**: Se actualiza el DOM directamente inyectando los *string templates* mediante `innerHTML` o `insertAdjacentHTML`.
-- **Estilos**: Archivos `.css` asociados a cada componente en su respectiva carpeta.
+**Responsabilidades de app.js en esta fase:**
+- Al recibir del backend la lista de mensajes (ya inyectada con sus respectivos "status": sent, delivered, read), `app.js` delega la responsabilidad visual de mostrar estas tildes a los componentes de UI.
+- Si por medio de SSE o WebSockets recibe una actualización de que el cursor del destinatario avanzó, `app.js` debe recalcular localmente qué mensajes previos pasan a cambiar de estado (p. ej. de entregado a leído), ubicar esos divs en el DOM (o recrear todas las burbujas mediante map y `createMessageBubble`) y actualizar la vista.
 
-**Manejo de Datos de esta Fase:**
-- `app.js` captura eventos a través de Event Listeners directos.
-- Al procesar la respuesta del servidor o WebSocket, se reconstruyen partes de la UI llamando a las funciones `createX()` correspondientes sin Virtual DOM.
+**Uso de átomos en la vista:**
+- **`MessageStatus`**: Al construir una burbuja con `createMessageBubble(msg, opts)`, internamente (o desde fuera componiendo strings), se invoca a **`createMessageStatus(status)`** (situado en `atoms/MessageStatus/`). 
+- Esta función `createMessageStatus` devuelve el HTML del SVG correspondiente: un tilde gris (sent), dos tildes grises (delivered) o dos tildes azules (read).
+- Solo se muestra este átomo si el mensaje fue enviado por nuestro usuario (`msg.sender_id === window.currentUser.id`). Los mensajes recibidos de otros no muestran tildes.
 
 ## Definition of Done
 

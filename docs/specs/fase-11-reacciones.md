@@ -48,17 +48,16 @@ Esta fase permite que los participantes de una conversación reaccionen a mensaj
 
 ## Frontend
 
-La implementación en el cliente utiliza una arquitectura **Vanilla JS** (Proyecto *Chat-Quantex*), prescindiendo de frameworks como Svelte o React.
+La implementación en el cliente utiliza una arquitectura **Vanilla JS** (Proyecto *Chat-Quantex*).
 
-**Estructura y Flujo:**
-- **`app.js`**: Componente central que aloja el estado global y la lógica de la aplicación.
-- **Componentes (`atoms/` y `molecules/`)**: Funciones generadoras de strings HTML (ej. `createAvatar()`, `createMessageBubble()`, `createInputBar()`).
-- **Renderizado**: Se actualiza el DOM directamente inyectando los *string templates* mediante `innerHTML` o `insertAdjacentHTML`.
-- **Estilos**: Archivos `.css` asociados a cada componente en su respectiva carpeta.
+**Responsabilidades de app.js en esta fase:**
+- Delegar eventos de ratón (`mouseover`/`mouseleave`) sobre los nodos de los mensajes para desplegar un "Emoji Picker" flotante sin frameworks complejos.
+- Al seleccionar una reacción, interceder el evento de click sobre el emoji y disparar un `POST /messages/{id}/reactions` (o WS) al backend con la emoción codificada.
+- Detectar eventos vía WebSocket con `type: "reaction_added"` o `reaction_removed` para actualizar el contador en caliente y recompilar la burbuja del DOM.
 
-**Manejo de Datos de esta Fase:**
-- `app.js` captura eventos a través de Event Listeners directos.
-- Al procesar la respuesta del servidor o WebSocket, se reconstruyen partes de la UI llamando a las funciones `createX()` correspondientes sin Virtual DOM.
+**Uso de moléculas en la vista:**
+- **`MessageBubble` (`molecules/MessageBubble/`)**: Se actualiza `createMessageBubble` para aceptar un array de "reacciones agrupadas". De ser necesario, se renderizan pequeños "badges" en el margen inferior en formato `<span class="reaction-badge">😀 2</span>`. Se colorean de azul/borde especial si el usuario actual (`currentUser.id`) forma parte de ese grupo para proveer *feedback* visual de que ha reaccionado.
+- Adicionalmente, el frontend maneja la lógica para "des-reaccionar" si un usuario hace click sobre su propia bolita de reacción inyectada en el DOM, orquestando el request inverso (`DELETE`).
 
 ## Definition of Done
 

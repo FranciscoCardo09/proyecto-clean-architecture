@@ -82,17 +82,17 @@ En el chat, el emisor ve un mini avatar (o indicador) del receptor debajo del ú
 
 ## Frontend
 
-La implementación en el cliente utiliza una arquitectura **Vanilla JS** (Proyecto *Chat-Quantex*), prescindiendo de frameworks como Svelte o React.
+La implementación en el cliente utiliza una arquitectura **Vanilla JS** (Proyecto *Chat-Quantex*).
 
-**Estructura y Flujo:**
-- **`app.js`**: Componente central que aloja el estado global y la lógica de la aplicación.
-- **Componentes (`atoms/` y `molecules/`)**: Funciones generadoras de strings HTML (ej. `createAvatar()`, `createMessageBubble()`, `createInputBar()`).
-- **Renderizado**: Se actualiza el DOM directamente inyectando los *string templates* mediante `innerHTML` o `insertAdjacentHTML`.
-- **Estilos**: Archivos `.css` asociados a cada componente en su respectiva carpeta.
+**Responsabilidades de app.js en esta fase:**
+- Configurar y utilizar un `IntersectionObserver` genérico sobre los nodos de los mensajes para capturar cuándo entran de lleno en el viewport (`threshold: 1.0`). 
+- Implementar un mecanismo de *debounce* puro en `app.js` (ej. un timer de 800ms) que acumule el `seq_id` más alto observado antes de despachar el HTTP `PUT /cursor`. Si el usuario hace scroll rápido, solo se envía un request al servidor tras la pausa.
+- Controlar el *autoscroll*: al inyectar HTML (`insertAdjacentHTML`) para un mensaje nuevo dentro de la conversación actual, forzar el scroll (`element.scrollIntoView()`) hacia la parte inferior, salvo que el usuario haya hecho scroll manual hacia arriba.
+- Cuando hay cambio de conversación, vaciar los temporizadores pendientes (ejecutar un *flush* de la cola de ACKs pendientes correspondientes a la charla saliente).
 
-**Manejo de Datos de esta Fase:**
-- `app.js` captura eventos a través de Event Listeners directos.
-- Al procesar la respuesta del servidor o WebSocket, se reconstruyen partes de la UI llamando a las funciones `createX()` correspondientes sin Virtual DOM.
+**Uso de moléculas en la vista:**
+- **Separador de no leídos (`DateSeparator`/`UnreadDivider`)**: `app.js` cruza la variable global del cursor local detectado en la primera carga contra los `seq_id` del batch de mensajes inicial y posiciona este divider antes iterar los no-leídos.
+- **Read Receipt Avatar**: En lugar de depender de tildes, ahora se re-renderizará la porción del DOM debajo del último mensaje de nuestro dispositivo que el receptor haya leído. Allí, `app.js` llamará a **`createAvatar(initials, color, online)`** en versión pequeña (`atoms/Avatar/`) para graficar visualmente hasta dónde vio la otra persona.
 
 ## Definition of Done
 

@@ -68,17 +68,15 @@ El cálculo del total de mensajes no leídos en las conversaciones archivadas de
 
 ## Frontend
 
-La implementación en el cliente utiliza una arquitectura **Vanilla JS** (Proyecto *Chat-Quantex*), prescindiendo de frameworks como Svelte o React.
+La implementación en el cliente utiliza una arquitectura **Vanilla JS** (Proyecto *Chat-Quantex*).
 
-**Estructura y Flujo:**
-- **`app.js`**: Componente central que aloja el estado global y la lógica de la aplicación.
-- **Componentes (`atoms/` y `molecules/`)**: Funciones generadoras de strings HTML (ej. `createAvatar()`, `createMessageBubble()`, `createInputBar()`).
-- **Renderizado**: Se actualiza el DOM directamente inyectando los *string templates* mediante `innerHTML` o `insertAdjacentHTML`.
-- **Estilos**: Archivos `.css` asociados a cada componente en su respectiva carpeta.
+**Responsabilidades de app.js en esta fase:**
+- Modificar el fetch de inicio `GET /conversations` para que el render estándar ya no monte conversaciones cuyo `is_archived` sea `true`.
+- Crear un nuevo botón secundario o pestaña superior "Archivados" en el Sidebar. Al clickear, `app.js` dispara un fetch manual a `GET /conversations?archived=true`, vacía la lista de Sidebar de un tirón y carga este otro dataset.
+- Agregar en el menú contextual de conversación en el Sidebar el disparador `POST /archive` y el recíproco `DELETE /archive`.
 
-**Manejo de Datos de esta Fase:**
-- `app.js` captura eventos a través de Event Listeners directos.
-- Al procesar la respuesta del servidor o WebSocket, se reconstruyen partes de la UI llamando a las funciones `createX()` correspondientes sin Virtual DOM.
+**Uso de moléculas en la vista:**
+- Todo se renderiza reusando íntegramente de la template pura `createParticipantItem()`, aunque idealmente pasándole quizá un ícono de "desarchivar" en reemplazo de otras acciones rápidas de estar visibles durante ese modo de visualización de la lista.
 
 ## Definition of Done
 

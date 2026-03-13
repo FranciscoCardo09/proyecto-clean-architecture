@@ -54,17 +54,13 @@ El `delivery_ack` es automático y ocurre en cuanto el dispositivo descarga el m
 
 ## Frontend
 
-La implementación en el cliente utiliza una arquitectura **Vanilla JS** (Proyecto *Chat-Quantex*), prescindiendo de frameworks como Svelte o React.
+La implementación en el cliente utiliza una arquitectura **Vanilla JS** (Proyecto *Chat-Quantex*).
 
-**Estructura y Flujo:**
-- **`app.js`**: Componente central que aloja el estado global y la lógica de la aplicación.
-- **Componentes (`atoms/` y `molecules/`)**: Funciones generadoras de strings HTML (ej. `createAvatar()`, `createMessageBubble()`, `createInputBar()`).
-- **Renderizado**: Se actualiza el DOM directamente inyectando los *string templates* mediante `innerHTML` o `insertAdjacentHTML`.
-- **Estilos**: Archivos `.css` asociados a cada componente en su respectiva carpeta.
+**Responsabilidades de app.js en esta fase:**
+- Al procesar el evento `ws.onmessage` descubriendo un objeto con type "message_new", el frontend en `app.js` independientemente de si el cliente está mirando o no el chat, emite inmediatamente un mensaje por el websocket de tipo "delivery_ack", enviando en el payload la conv_id y el `seq_id` del último mensaje desencriptado.
+- Si el cliente tenía la conexión muerta y vuelve a inicializar `WebSocket()` o hace fetch vía HTTP (`/messages`), al terminar su iteración de dibujado y armado al DOM de mensajes entrantes, recopila el `seq_id` más alto de `last_delivered` pendiente y emite vía FETCH `/cursor` o WS para sincronizar al backend su acuso de recibo.
 
-**Manejo de Datos de esta Fase:**
-- `app.js` captura eventos a través de Event Listeners directos.
-- Al procesar la respuesta del servidor o WebSocket, se reconstruyen partes de la UI llamando a las funciones `createX()` correspondientes sin Virtual DOM.
+Esto asegura que sin interacción humana (sin botones ni frameworks), `app.js` automatiza los ACKs rellenando el ciclo de vida del *Double Check Gris* (`MessageStatus` en "delivered").
 
 ## Definition of Done
 

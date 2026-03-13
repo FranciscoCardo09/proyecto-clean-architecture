@@ -59,17 +59,15 @@ Cuando la búsqueda encuentra exactamente 50 resultados, el servidor no puede sa
 
 ## Frontend
 
-La implementación en el cliente utiliza una arquitectura **Vanilla JS** (Proyecto *Chat-Quantex*), prescindiendo de frameworks como Svelte o React.
+La implementación en el cliente utiliza una arquitectura **Vanilla JS** (Proyecto *Chat-Quantex*).
 
-**Estructura y Flujo:**
-- **`app.js`**: Componente central que aloja el estado global y la lógica de la aplicación.
-- **Componentes (`atoms/` y `molecules/`)**: Funciones generadoras de strings HTML (ej. `createAvatar()`, `createMessageBubble()`, `createInputBar()`).
-- **Renderizado**: Se actualiza el DOM directamente inyectando los *string templates* mediante `innerHTML` o `insertAdjacentHTML`.
-- **Estilos**: Archivos `.css` asociados a cada componente en su respectiva carpeta.
+**Responsabilidades de app.js en esta fase:**
+- Activar un `EventListener` de tipo `input` (o tecla Enter presionado/delay tipo *debounce*) en la barra de búsqueda insertada en el encabezado.
+- Disparar la consulta al backend `GET /search?q={query}` y depositar los resultados devueltos en una nueva lista paralela o un modal superpuesto temporal en la UI.
+- Si el usuario hace click en un resultado, `app.js` tiene que realizar un fetch de ese bloque de mensajes (usando cursores o *seq_id*) e inyectarlos localmente usando el método `scrollTo({id})` para visualizar en contexto de qué fecha era el mensaje.
 
-**Manejo de Datos de esta Fase:**
-- `app.js` captura eventos a través de Event Listeners directos.
-- Al procesar la respuesta del servidor o WebSocket, se reconstruyen partes de la UI llamando a las funciones `createX()` correspondientes sin Virtual DOM.
+**Uso de moléculas en la vista:**
+- **`SearchBar` / Sidebar**: Al inyectar el HTML de los resultados buscados, el Frontend iterará reconstruyendo versiones crudas de los strings retornados. Utilizará un *highlighting*: a través de un regex en `app.js`, envuelve el tag detectado por la búsqueda con una `<mark>` u otra etiqueta de resaltado para que el CSS le aplique el color amarillo de forma pura, sin reactividad subyacente.
 
 ## Definition of Done
 

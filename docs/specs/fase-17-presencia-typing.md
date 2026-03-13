@@ -83,17 +83,16 @@ En el emisor: el cliente aplica un throttle de 1 segundo. Si el usuario sigue es
 
 ## Frontend
 
-La implementación en el cliente utiliza una arquitectura **Vanilla JS** (Proyecto *Chat-Quantex*), prescindiendo de frameworks como Svelte o React.
+La implementación en el cliente utiliza una arquitectura **Vanilla JS** (Proyecto *Chat-Quantex*).
 
-**Estructura y Flujo:**
-- **`app.js`**: Componente central que aloja el estado global y la lógica de la aplicación.
-- **Componentes (`atoms/` y `molecules/`)**: Funciones generadoras de strings HTML (ej. `createAvatar()`, `createMessageBubble()`, `createInputBar()`).
-- **Renderizado**: Se actualiza el DOM directamente inyectando los *string templates* mediante `innerHTML` o `insertAdjacentHTML`.
-- **Estilos**: Archivos `.css` asociados a cada componente en su respectiva carpeta.
+**Responsabilidades de app.js en esta fase:**
+- Al recibir del `ws.onmessage` los eventos `presence_update` (donde cambia `status`: `online` u `offline`), se busca en el DOM del listado de conversaciones al participante y también en la vista de detalle superior del chat actual. A través de un simple `document.getElementById` u optimización manual de DOM, se cambia la clase que controla el color del circulito.
+- Para el *Typing*: Al detectar entrada de teclado en `InputBar` (listener de `input`), `app.js` aplica un *debounce técnico* (de unos 2000-3000 ms). Primero envía un evento `typing_start` vía WS. El timer resetea su contador ante cada tipeo. Si deja de tipear (y timer vence) o borra el texto completamente o envía el mensaje, despacha el evento `typing_stop`.
+- Recíprocamente, si `app.js` detecta `typing_start` de otra persona en el socket, levanta un temporizador en el cliente para mostrar *"Paco está escribiendo..."* en el Header del Chat y en el sub-nodo del sidebar. Si a los 5 segundos no recibe otro evento o actualización que lo prolongue, o recibe `typing_stop`, oculta de forma preventiva el string para evitar que el estado quede congelado eternamente por latencia.
 
-**Manejo de Datos de esta Fase:**
-- `app.js` captura eventos a través de Event Listeners directos.
-- Al procesar la respuesta del servidor o WebSocket, se reconstruyen partes de la UI llamando a las funciones `createX()` correspondientes sin Virtual DOM.
+**Uso de moléculas en la vista:**
+- **`StatusBadge` (`atoms/StatusBadge/`)**: La función renderizadora ahora lee explícitamente el parametro `online` y retorna el punto con la clase `.online` o `.offline`.
+- **Typing Indicator**: Se puede inyectar un span efímero o un bloque en el footer del `chat-area` con la leyenda de *typing* mediante HTML simple en vez de alterar persistencias pesadas de componentes reactivos.
 
 ## Definition of Done
 

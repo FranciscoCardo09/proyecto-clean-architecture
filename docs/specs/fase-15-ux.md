@@ -43,17 +43,16 @@ Las conversaciones en el sidebar se ordenan por `last_message_at` proveniente de
 
 ## Frontend
 
-La implementación en el cliente utiliza una arquitectura **Vanilla JS** (Proyecto *Chat-Quantex*), prescindiendo de frameworks como Svelte o React.
+La implementación en el cliente utiliza una arquitectura **Vanilla JS** (Proyecto *Chat-Quantex*).
 
-**Estructura y Flujo:**
-- **`app.js`**: Componente central que aloja el estado global y la lógica de la aplicación.
-- **Componentes (`atoms/` y `molecules/`)**: Funciones generadoras de strings HTML (ej. `createAvatar()`, `createMessageBubble()`, `createInputBar()`).
-- **Renderizado**: Se actualiza el DOM directamente inyectando los *string templates* mediante `innerHTML` o `insertAdjacentHTML`.
-- **Estilos**: Archivos `.css` asociados a cada componente en su respectiva carpeta.
+**Responsabilidades de app.js en esta fase:**
+- Al momento de llamar localmente a la función de enviar el mensaje, `app.js` debe forzar una inserción "Optimista" en el contenedor de mensajes (incluso antes de invocar la API POST), generando un ID temporal usando `Date.now()`.
+- Ese mensaje local debe enviarse luego al servidor, y usando `await`, se simula un artificial "delay mínimo" (ej. un `setTimeout` con *Promise* de 120ms o CSS puro) para dar sensación de materialidad a la transición (enviando -> entregado) y evitar el parpadeo de la UI (flicker). Modificando luego el tag vía DOM selector. 
+- Durante la rutina de iteración de `MessageBubbles` (tanto cargando historia como via WS), `app.js` asume la responsabilidad de rastrear si el *anterior* mensaje en el DOM, del mismo sender, se envió hace menos de `5 minutos`. 
+- Si cumple las condiciones de tiempo, emite un flag especial a la generadora de UI para señalizar aglomeración.
 
-**Manejo de Datos de esta Fase:**
-- `app.js` captura eventos a través de Event Listeners directos.
-- Al procesar la respuesta del servidor o WebSocket, se reconstruyen partes de la UI llamando a las funciones `createX()` correspondientes sin Virtual DOM.
+**Uso de moléculas en la vista:**
+- **`MessageBubble` (`molecules/MessageBubble/`)**: La función expuesta pasa a tomar un `isChained=true`. Si esto ocurre, la molécula omite inyectar el timestamp, el nombre y el Avatar y, en cambio, sólo retorna la burbuja en sí y setea propiedades CSS más compactas de márgenes (`margin-top: 2px` en vez de `8px`), con un diseño para encajar en bloque contiguo a la burbuja superior de ese mismo autor.
 
 ## Definition of Done
 

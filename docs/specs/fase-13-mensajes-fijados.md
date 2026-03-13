@@ -65,17 +65,16 @@ El job `RunPinExpirationJob` corre cada 5 minutos y evalúa si hay pins con `Pin
 
 ## Frontend
 
-La implementación en el cliente utiliza una arquitectura **Vanilla JS** (Proyecto *Chat-Quantex*), prescindiendo de frameworks como Svelte o React.
+La implementación en el cliente utiliza una arquitectura **Vanilla JS** (Proyecto *Chat-Quantex*).
 
-**Estructura y Flujo:**
-- **`app.js`**: Componente central que aloja el estado global y la lógica de la aplicación.
-- **Componentes (`atoms/` y `molecules/`)**: Funciones generadoras de strings HTML (ej. `createAvatar()`, `createMessageBubble()`, `createInputBar()`).
-- **Renderizado**: Se actualiza el DOM directamente inyectando los *string templates* mediante `innerHTML` o `insertAdjacentHTML`.
-- **Estilos**: Archivos `.css` asociados a cada componente en su respectiva carpeta.
+**Responsabilidades de app.js en esta fase:**
+- Modificar el Request inicial que trae las conversaciones o incorporar un fetch `GET /conversations/{id}/pins` para poblar el listado local de variables globales.
+- Escuchar desde WS los tipos `pinned_message_added` y `pinned_message_removed` para actualizar el arreglo de *pins* en memoria.
+- Interceptar "Fijar Mensaje" desde el menú contextual y comandar el `POST`.
 
-**Manejo de Datos de esta Fase:**
-- `app.js` captura eventos a través de Event Listeners directos.
-- Al procesar la respuesta del servidor o WebSocket, se reconstruyen partes de la UI llamando a las funciones `createX()` correspondientes sin Virtual DOM.
+**Uso de nuevas moléculas en la vista:**
+- Para que la arquitectura escale correctamente en lo visual, se inyecta por sobre el layout del contenedor de los mensajes a renderizar (el "header" del chat) una nueva tira contenedora. `app.js` es responsable de llamar quizás a una nueva función **`createPinnedBar(messageList)`** (ubicada visualmente en el top limit de la pantalla principal) cuando `state.pinnedMessages.length > 0`.
+- Esta barra iterará los tags adjuntos mostrando un extracto corto de texto ("hola, vení a la reun...") y será clickeable: al detonar el Event Listener, `app.js` se valdrá del `msg.id` target para emitir un `scrollTo()` y llevar el DOM inmediatamente hasta ese lugar.
 
 ## Definition of Done
 

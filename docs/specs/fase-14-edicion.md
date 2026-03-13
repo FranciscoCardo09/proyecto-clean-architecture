@@ -63,17 +63,15 @@ Al completar la edición, todos los participantes de la conversación reciben el
 
 ## Frontend
 
-La implementación en el cliente utiliza una arquitectura **Vanilla JS** (Proyecto *Chat-Quantex*), prescindiendo de frameworks como Svelte o React.
+La implementación en el cliente utiliza una arquitectura **Vanilla JS** (Proyecto *Chat-Quantex*).
 
-**Estructura y Flujo:**
-- **`app.js`**: Componente central que aloja el estado global y la lógica de la aplicación.
-- **Componentes (`atoms/` y `molecules/`)**: Funciones generadoras de strings HTML (ej. `createAvatar()`, `createMessageBubble()`, `createInputBar()`).
-- **Renderizado**: Se actualiza el DOM directamente inyectando los *string templates* mediante `innerHTML` o `insertAdjacentHTML`.
-- **Estilos**: Archivos `.css` asociados a cada componente en su respectiva carpeta.
+**Responsabilidades de app.js en esta fase:**
+- Modificar el sistema de Event Listeners del menú contextual ("Opción: Editar") si y sólo si el mensaje cumple 2 condiciones evaluables del lado de cliente en `app.js`: pertenece al usuario actual y han pasado menos de 10 minutos desde `created_at`.
+- Si se escoge editar, el flujo de UI reutiliza la zona inferior de `InputBar`: se copia temporalmente el texto actual en el `<textarea>` pero un tag flotante indica que en lugar de enviar uno nuevo, estamos sobrescribiendo por medio de un `PUT /messages/{id}`.
+- Escuchar los eventos WS `message_edited`. Si llega, localizar el nodo del mensaje usando `document.getElementById('msg-' + id)` y forzar una re-inyección local llamando a la función `createMessageBubble(msg)`.
 
-**Manejo de Datos de esta Fase:**
-- `app.js` captura eventos a través de Event Listeners directos.
-- Al procesar la respuesta del servidor o WebSocket, se reconstruyen partes de la UI llamando a las funciones `createX()` correspondientes sin Virtual DOM.
+**Uso de moléculas en la vista:**
+- **`MessageBubble` (`molecules/MessageBubble/`)**: La función template detecta si el parámetro `msg` expone un `is_edited == true` o data dentro de `original_text`. De ser así, se añade de forma inline la etiqueta de texto en cursiva "*(editado)*" junto al timestamp, actualizando exclusivamente la propiedad HTML en crudo.
 
 ## Definition of Done
 

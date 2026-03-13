@@ -62,17 +62,16 @@ Cada cursor pertenece a un par (usuario, conversación) y contiene dos contadore
 
 ## Frontend
 
-La implementación en el cliente utiliza una arquitectura **Vanilla JS** (Proyecto *Chat-Quantex*), prescindiendo de frameworks como Svelte o React.
+La implementación en el cliente utiliza una arquitectura **Vanilla JS** (Proyecto *Chat-Quantex*).
 
-**Estructura y Flujo:**
-- **`app.js`**: Componente central que aloja el estado global y la lógica de la aplicación.
-- **Componentes (`atoms/` y `molecules/`)**: Funciones generadoras de strings HTML (ej. `createAvatar()`, `createMessageBubble()`, `createInputBar()`).
-- **Renderizado**: Se actualiza el DOM directamente inyectando los *string templates* mediante `innerHTML` o `insertAdjacentHTML`.
-- **Estilos**: Archivos `.css` asociados a cada componente en su respectiva carpeta.
+**Responsabilidades de app.js en esta fase:**
+- El frontend debe mantener un registro en memoria (state de `app.js`) del `last_read_seq` de cada conversación para saber cuántos mensajes no ha leído (calculado visualmente si hiciera falta contra el total recibidos).
+- **Lectura/Scroll**: Al scrollear y ver nuevos mensajes en la ventana de chat, `app.js` (probablemente apoyado en la API `IntersectionObserver`) debe detectar si el mensaje con el `seq_id` más alto se hace visible. Si es así, debe disparar `PUT /cursor` con ese `seq_id` al servidor.
+- **Acuse de recibo**: Inmediatamente al obtener un mensaje (vía `GET` masivo o WebSockets), sin necesidad de que el usuario lo lea en la UI, el cliente envía un avance del *Delivery ACK*.
 
-**Manejo de Datos de esta Fase:**
-- `app.js` captura eventos a través de Event Listeners directos.
-- Al procesar la respuesta del servidor o WebSocket, se reconstruyen partes de la UI llamando a las funciones `createX()` correspondientes sin Virtual DOM.
+**Uso de átomos en la vista:**
+- **`UnreadBadge`**: En el sidebar, cuando `app.js` detecta una diferencia entre el evento emitido de *last_seq* y el cursor del propio usuario (o bien cuando el backend ya informa la diferencia de `unread_count`), se invoca **`createUnreadBadge(count)`** de `atoms/UnreadBadge/` para renderizar el círculo de "No leídos" en cada conversación (`createParticipantItem(...)`).
+- **Separador de no leídos**: Si al abrir una conversación el `last_read_seq` indica que hay mensajes viejos no leídos, la renderización de la lista de `MessageBubbles` debe interceptarse para insertar un separador visual llamando a **`createUnreadDivider(count)`**.
 
 ## Definition of Done
 

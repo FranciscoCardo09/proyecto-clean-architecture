@@ -66,17 +66,17 @@ Al conectar, el servidor registra la conexión con el `userID` resuelto en el ha
 
 ## Frontend
 
-La implementación en el cliente utiliza una arquitectura **Vanilla JS** (Proyecto *Chat-Quantex*), prescindiendo de frameworks como Svelte o React.
+La implementación en el cliente utiliza una arquitectura **Vanilla JS** (Proyecto *Chat-Quantex*).
 
-**Estructura y Flujo:**
-- **`app.js`**: Componente central que aloja el estado global y la lógica de la aplicación.
-- **Componentes (`atoms/` y `molecules/`)**: Funciones generadoras de strings HTML (ej. `createAvatar()`, `createMessageBubble()`, `createInputBar()`).
-- **Renderizado**: Se actualiza el DOM directamente inyectando los *string templates* mediante `innerHTML` o `insertAdjacentHTML`.
-- **Estilos**: Archivos `.css` asociados a cada componente en su respectiva carpeta.
+**Responsabilidades de app.js en esta fase:**
+- Al arrancar la aplicación y tener un `currentUser.id` válido, `app.js` debe iniciar una conexión `new WebSocket('ws://localhost:8080/ws')`.
+- Debe manejar el evento `ws.onmessage` capturando el string JSON, parsearlo, y en base al campo `type` derivar a sub-funciones lógicas (e.g. `handleNewMessage`, `handleStatusUpdate`).
+- **Comportamiento en vivo:**
+  - Si llega un `message_new` de la misma conversación que está activa, inyecta la nueva burbuja llamando a `createMessageBubble()` usando `document.getElementById('chat-messages').insertAdjacentHTML('beforeend', html);` y mueve el scroll hacia abajo.
+  - Si el `message_new` es de *otra* conversación, actualiza el estado interno de `unread_count` e invoca a reconstruir el UI del sidebar en `createParticipantItem()`, haciendo visible el `UnreadBadge`.
 
-**Manejo de Datos de esta Fase:**
-- `app.js` captura eventos a través de Event Listeners directos.
-- Al procesar la respuesta del servidor o WebSocket, se reconstruyen partes de la UI llamando a las funciones `createX()` correspondientes sin Virtual DOM.
+**Reconexiones y Resiliencia:**
+- `app.js` tiene que encargarse rudimentariamente del reconectado. Si salta el `ws.onclose`, inicializar un `setTimeout` o `setInterval` para reintentar la conexión sin UI frameworks que automaticen esto.
 
 ## Definition of Done
 

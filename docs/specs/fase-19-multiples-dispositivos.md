@@ -67,17 +67,14 @@ Al conectarse a la aplicación desde un dispositivo nuevo, el cliente obtiene el
 
 ## Frontend
 
-La implementación en el cliente utiliza una arquitectura **Vanilla JS** (Proyecto *Chat-Quantex*), prescindiendo de frameworks como Svelte o React.
+La implementación en el cliente utiliza una arquitectura **Vanilla JS** (Proyecto *Chat-Quantex*).
 
-**Estructura y Flujo:**
-- **`app.js`**: Componente central que aloja el estado global y la lógica de la aplicación.
-- **Componentes (`atoms/` y `molecules/`)**: Funciones generadoras de strings HTML (ej. `createAvatar()`, `createMessageBubble()`, `createInputBar()`).
-- **Renderizado**: Se actualiza el DOM directamente inyectando los *string templates* mediante `innerHTML` o `insertAdjacentHTML`.
-- **Estilos**: Archivos `.css` asociados a cada componente en su respectiva carpeta.
+**Responsabilidades de app.js en esta fase:**
+- Al iniciarse y conectarse con WS, `app.js` envía o asigna un UUID aleatorio referenciado como `device_id` en el handshake de la Web Socket para poder ser omitido de multicasts propios si hiciera falta.
+- Al recibir eventos de sí mismo (ej. *self_cursor_update* que indica que nuestro celular acaba de leer algo que teníamos abierto en la ventana del navegador web), `app.js` debe actualizar su variante local en memoria (*localStorage* o variables) y borrar el número del badge de notificaciones (volver a re-renderizar `createParticipantItem()`).
 
-**Manejo de Datos de esta Fase:**
-- `app.js` captura eventos a través de Event Listeners directos.
-- Al procesar la respuesta del servidor o WebSocket, se reconstruyen partes de la UI llamando a las funciones `createX()` correspondientes sin Virtual DOM.
+**Sincronización:**
+- Los componentes visuales de "Atoms" en sí no saben que hay múltiples dispositivos. Sólo reaccionan a las inyecciones de un string cuando `app.js` detecta un paquete redibujando a la baja el `UnreadBadge` para limpiar notificaciones que ya se leyeron desde tu segundo dispositivo.
 
 ## Definition of Done
 

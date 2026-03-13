@@ -49,17 +49,16 @@ Esta fase permite que un usuario reenvíe un mensaje existente hacia otra conver
 
 ## Frontend
 
-La implementación en el cliente utiliza una arquitectura **Vanilla JS** (Proyecto *Chat-Quantex*), prescindiendo de frameworks como Svelte o React.
+La implementación en el cliente utiliza una arquitectura **Vanilla JS** (Proyecto *Chat-Quantex*).
 
-**Estructura y Flujo:**
-- **`app.js`**: Componente central que aloja el estado global y la lógica de la aplicación.
-- **Componentes (`atoms/` y `molecules/`)**: Funciones generadoras de strings HTML (ej. `createAvatar()`, `createMessageBubble()`, `createInputBar()`).
-- **Renderizado**: Se actualiza el DOM directamente inyectando los *string templates* mediante `innerHTML` o `insertAdjacentHTML`.
-- **Estilos**: Archivos `.css` asociados a cada componente en su respectiva carpeta.
+**Responsabilidades de app.js en esta fase:**
+- Al clickear en la opción "Reenviar" del menú contextual de un mensaje, `app.js` abre una vista modal (creada con HTML básico, manejada mediante `display: block/none`).
+- En ese modal, itera localmente sobre la cache de la lista de conversaciones y llama a `createParticipantItem(...)` nuevamente para re-escribir un string de listado simplificado con checkboxes de selección.
+- Al confirmar el reenvío, recopila la lista de `conversation_id` tildados y dispara llamadas `POST` ciclando sobre ellas anexando al body un `forwarded_from: message_id`.
 
-**Manejo de Datos de esta Fase:**
-- `app.js` captura eventos a través de Event Listeners directos.
-- Al procesar la respuesta del servidor o WebSocket, se reconstruyen partes de la UI llamando a las funciones `createX()` correspondientes sin Virtual DOM.
+**Uso de moléculas en la vista:**
+- **`MessageBubble` (`molecules/MessageBubble/`)**: La burbuja inyecta un pequeño indicador superior estático si se detecta el flag `is_forwarded` (o si viene acompañado del origin_name). Generalmente muestra un icono de flecha "↪ Reenviado". Esto funciona puramente actualizando el template en JS sin afectar el árbol lógico ni usar *stores* reactivos. 
+- A nivel del modal de selección, se reutiliza el CSS de `ParticipantItem`, permitiendo al usuario final ver un patrón homogéneo de UI sin duplicar selectores para las avatares.
 
 ## Definition of Done
 

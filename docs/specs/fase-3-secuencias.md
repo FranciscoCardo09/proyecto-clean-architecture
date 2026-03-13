@@ -59,17 +59,18 @@ Cada mensaje en una conversación recibe un número de secuencia entero incremen
 
 ## Frontend
 
-La implementación en el cliente utiliza una arquitectura **Vanilla JS** (Proyecto *Chat-Quantex*), prescindiendo de frameworks como Svelte o React.
+La implementación en el cliente utiliza una arquitectura **Vanilla JS** (Proyecto *Chat-Quantex*).
 
-**Estructura y Flujo:**
-- **`app.js`**: Componente central que aloja el estado global y la lógica de la aplicación.
-- **Componentes (`atoms/` y `molecules/`)**: Funciones generadoras de strings HTML (ej. `createAvatar()`, `createMessageBubble()`, `createInputBar()`).
-- **Renderizado**: Se actualiza el DOM directamente inyectando los *string templates* mediante `innerHTML` o `insertAdjacentHTML`.
-- **Estilos**: Archivos `.css` asociados a cada componente en su respectiva carpeta.
+**Responsabilidades de app.js en esta fase:**
+- Al abrir una conversación (click desde el sidebar), vaciar el contenedor del chat y llamar a `GET /conversations/{id}/messages?since_seq=0`.
+- Controlar el envío de nuevos mensajes interceptando la tecla Enter o el click en el botón "*Send*" de la InputBar, disparando el evento a través de un `POST` al servidor y, al recibir éxito, sumar el mensaje al DOM. 
+- En el estado (`app.js`), almacenar el número `seq_id` más alto recibido para usarlo más adelante.
 
-**Manejo de Datos de esta Fase:**
-- `app.js` captura eventos a través de Event Listeners directos.
-- Al procesar la respuesta del servidor o WebSocket, se reconstruyen partes de la UI llamando a las funciones `createX()` correspondientes sin Virtual DOM.
+**Uso de moléculas de UI:**
+1. Al cargar los mensajes de la historia, o al postear uno nuevo, iterar los datos y ensamblar el string llamando a `createMessageBubble(msg, opts)` de `molecules/MessageBubble/MessageBubble.js`. 
+   - Dependiendo si el sender es igual a `window.currentUser.id`, la burbuja se marca como "enviada" (verde) o "recibida" (blanca/gris).
+2. Para dibujar fechas entre mensajes muy distantes en el tiempo, `app.js` analiza el `created_at`. Si el día cambia respecto al mensaje anterior, inyecta el átomo **`createDateSeparator(label)`**.
+3. El Input del texto en sí es manejado utilizando la inicialización `initInputBar()` (de `molecules/InputBar/InputBar.js`) que configura listeners dentro del DOM recién insertado.
 
 ## Definition of Done
 
