@@ -54,36 +54,30 @@ Abrir: `http://localhost:5500`
 
 ### Opción 2: con npm
 
-1. Inicializar npm (solo la primera vez):
+Para cualquier persona que quiera probar el proyecto:
+
+1. Clonar el repositorio y entrar en la carpeta:
 
 ```bash
-cd /Users/nico/Documents/Chat-Quantex
-npm init -y
+git clone https://github.com/NicoPagani27/Chat-Quantex.git
+cd Chat-Quantex
 ```
 
-2. Instalar servidor estático:
+2. Instalar dependencias:
 
 ```bash
-npm i -D serve
+npm install
 ```
 
-3. Agregar script en `package.json`:
-
-```json
-{
-	"scripts": {
-		"start": "serve . -l 5500"
-	}
-}
-```
-
-4. Ejecutar:
+3. Ejecutar:
 
 ```bash
 npm start
 ```
 
 Abrir: `http://localhost:5500`
+
+Para detener el servidor: `Ctrl + C`
 
 ---
 
