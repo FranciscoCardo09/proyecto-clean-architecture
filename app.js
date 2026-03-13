@@ -691,99 +691,7 @@ function renderMessages() {
     if (activeChat.firstUnreadMsgId && msg.id === activeChat.firstUnreadMsgId) {
       html += createUnreadDivider(activeChat.unread);
     }
-
-    const isSelected = selectionMode && selectedMsgIds.has(msg.id);
-    const selClass = selectionMode ? ' selection-mode' : '';
-    const selectedClass = isSelected ? ' selected' : '';
-    const checkboxHTML = selectionMode ? `<div class="msg-checkbox"></div>` : '';
-    const onClickRow = selectionMode ? `onclick="toggleMsgSelect('${msg.id}')"` : `ondblclick="startReply('${msg.id}')"`;
-    const reactionsHTML = msg.reactions && msg.reactions.length
-      ? `<div class="bubble-reactions">${msg.reactions.map(r => `<span class="bubble-reaction" onclick="removeReaction('${msg.id}', '${r}')">${r}</span>`).join('')}</div>`
-      : '';
-
-    const replyQuoteHTML = msg.replyTo
-      ? `<div class="reply-quote ${msg.replyTo.type === 'sent' ? 'self' : 'other'}" onclick="scrollToMsg('${msg.replyTo.id}')">
-           <div class="reply-quote-accent"></div>
-           <div class="reply-quote-body">
-             <span class="reply-quote-sender ${msg.replyTo.type === 'sent' ? 'self' : 'other'}">${msg.replyTo.sender}</span>
-             <span class="reply-quote-text">${msg.replyTo.text}</span>
-           </div>
-         </div>`
-      : '';
-
-    const forwardedLabelHTML = msg.forwarded
-      ? `<div class="bubble-forwarded-label"><svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 17 20 12 15 7"/><path d="M4 18v-2a4 4 0 0 1 4-4h12"/></svg>Reenviado</div>`
-      : '';
-
-    if (msg.type === 'received') {
-      if (msg.deletedForAll) {
-        html += `
-          <div class="message-row received${selClass}${selectedClass}" id="msg-${msg.id}" data-msg-id="${msg.id}" ${onClickRow}>
-            ${checkboxHTML}
-            <div class="bubble-container">
-              <div class="bubble bubble-received bubble-deleted">
-                <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4h6v2"/></svg>
-                <span>Este mensaje fue eliminado</span>
-              </div>
-            </div>
-          </div>`;
-        return;
-      }
-      html += `
-        <div class="message-row received${msg.reactions && msg.reactions.length ? ' has-reactions' : ''}${selClass}${selectedClass}" id="msg-${msg.id}" data-msg-id="${msg.id}" ${onClickRow}>
-          ${checkboxHTML}
-          <div class="bubble-container">
-            <div class="bubble bubble-received">
-              ${forwardedLabelHTML}
-              ${replyQuoteHTML}
-              <span class="bubble-text">${highlightText(msg.text, chatSearchTerm)}<span class="bubble-spacer"></span></span>
-              <span class="bubble-time bubble-time-abs">${msg.time}</span>
-            </div>
-            <button class="msg-menu-btn" onclick="showMsgContextMenu(event, '${msg.id}')"><i data-lucide="chevron-down"></i></button>
-            ${reactionsHTML}
-          </div>
-          <button class="msg-reaction-btn" onclick="showEmojiPicker(event, '${msg.id}')">
-            <i data-lucide="smile-plus"></i>
-          </button>
-        </div>
-      `;
-    } else {
-      if (msg.deletedForAll) {
-        html += `
-          <div class="message-row sent${selClass}${selectedClass}" id="msg-${msg.id}" data-msg-id="${msg.id}" ${onClickRow}>
-            ${checkboxHTML}
-            <div class="bubble-container">
-              <div class="bubble bubble-sent bubble-deleted">
-                <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4h6v2"/></svg>
-                <span>Eliminaste este mensaje</span>
-              </div>
-            </div>
-          </div>`;
-        return;
-      }
-
-      html += `
-        <div class="message-row sent${msg.reactions && msg.reactions.length ? ' has-reactions' : ''}${selClass}${selectedClass}" id="msg-${msg.id}" data-msg-id="${msg.id}" ${onClickRow}>
-          ${checkboxHTML}
-          <button class="msg-reaction-btn" onclick="showEmojiPicker(event, '${msg.id}')">
-            <i data-lucide="smile-plus"></i>
-          </button>
-          <div class="bubble-container">
-            <div class="bubble bubble-sent">
-              ${forwardedLabelHTML}
-              ${replyQuoteHTML}
-              <span class="bubble-text">${highlightText(msg.text, chatSearchTerm)}<span class="bubble-spacer"></span></span>
-              <div class="bubble-meta bubble-meta-abs">
-                <span class="bubble-time">${msg.time}</span>
-                ${createMessageStatus(msg.status)}
-              </div>
-            </div>
-            <button class="msg-menu-btn sent" onclick="showMsgContextMenu(event, '${msg.id}')"><i data-lucide="chevron-down"></i></button>
-            ${reactionsHTML}
-          </div>
-        </div>
-      `;
-    }
+    html += createMessageBubble(msg, { selectionMode, selectedMsgIds, chatSearchTerm });
   });
 
   messagesArea.innerHTML = html;
@@ -917,47 +825,8 @@ function sendMessage() {
   }, 4000);
 }
 
-sendBtn.addEventListener('click', sendMessage);
-messageInput.addEventListener('keydown', e => { if (e.key === 'Enter') sendMessage(); });
-
-// ===== INPUT EMOJI PICKER =====
-const INPUT_EMOJIS = [
-  '😀','😂','😍','🥰','😎','🤔','😅','🙏','👍','👎','❤️','🔥','✅','🎉','🚀',
-  '💯','👀','😢','😮','😡','🤣','😇','🥳','😴','🤯','💪','🙌','✌️','👏','🫡',
-  '😬','🫠','🤝','💬','📌','📎','🗓️','📊','📈','📉','💡','⚡','🎯','🏆','🌟'
-];
-
-inputEmojiBtn.addEventListener('click', (e) => {
-  e.stopPropagation();
-  const isVisible = inputEmojiPicker.classList.contains('visible');
-  if (isVisible) {
-    inputEmojiPicker.classList.remove('visible');
-    return;
-  }
-  inputEmojiPicker.innerHTML = INPUT_EMOJIS.map(em =>
-    `<button class="emoji-option" data-emoji="${em}">${em}</button>`
-  ).join('');
-  inputEmojiPicker.querySelectorAll('.emoji-option').forEach(btn => {
-    btn.addEventListener('click', (ev) => {
-      ev.stopPropagation();
-      const emoji = btn.dataset.emoji;
-      const start = messageInput.selectionStart;
-      const end = messageInput.selectionEnd;
-      const val = messageInput.value;
-      messageInput.value = val.slice(0, start) + emoji + val.slice(end);
-      messageInput.focus();
-      messageInput.setSelectionRange(start + emoji.length, start + emoji.length);
-      inputEmojiPicker.classList.remove('visible');
-    });
-  });
-  const rect = inputEmojiBtn.getBoundingClientRect();
-  const pickerH = 230;
-  const topPos = Math.max(8, rect.top - pickerH - 8);
-  inputEmojiPicker.style.left = rect.left + 'px';
-  inputEmojiPicker.style.top = topPos + 'px';
-  inputEmojiPicker.style.bottom = 'auto';
-  inputEmojiPicker.classList.add('visible');
-});
+// ===== INPUT BAR (listeners delegated to InputBar molecule) =====
+initInputBar();
 
 // ===== PARTICIPANTS =====
 function toggleParticipants() {
@@ -992,50 +861,20 @@ function renderParticipants() {
 
   if (admins.length) {
     html += `<span class="participants-section-title">ADMINISTRADOR</span>`;
-    admins.forEach(p => { html += renderParticipantRow(p); });
+    admins.forEach(p => { html += createParticipantItem(p, 'admin'); });
   }
   if (members.length) {
     html += `<span class="participants-section-title">MIEMBROS</span>`;
-    members.forEach(p => { html += renderParticipantRow(p); });
+    members.forEach(p => { html += createParticipantItem(p, 'member'); });
   }
   if (bots.length) {
     html += `<span class="participants-section-title">SISTEMA</span>`;
-    bots.forEach(p => {
-      html += `
-        <div class="participant-row">
-          <div class="participant-avatar-bot">
-            <i data-lucide="bot"></i>
-            <span class="status-dot online"></span>
-          </div>
-          <div class="participant-info">
-            <div class="participant-name-row">
-              <span class="participant-name">${p.name}</span>
-              ${p.verified ? '<i data-lucide="badge-check" class="participant-verified"></i>' : ''}
-            </div>
-            <span class="participant-desc">Descripcion</span>
-          </div>
-        </div>
-      `;
-    });
+    bots.forEach(p => { html += createParticipantItem(p, 'system'); });
   }
   participantsList.innerHTML = html;
   refreshIcons();
 }
 
-function renderParticipantRow(p) {
-  return `
-    <div class="participant-row">
-      <div class="participant-avatar" style="background:${p.color}">
-        <span class="avatar-initials">${p.initials}</span>
-        <span class="status-dot ${p.online ? 'online' : 'offline'}"></span>
-      </div>
-      <div class="participant-info">
-        <span class="participant-name">${p.name}</span>
-        <span class="participant-desc">Descripcion</span>
-      </div>
-    </div>
-  `;
-}
 
 // ===== CONTEXT MENU =====
 let activeContextMenuChatId = null;
@@ -1606,141 +1445,8 @@ function scrollToMsg(msgId) {
   setTimeout(() => el.classList.remove('msg-highlight'), 1500);
 }
 
-// ===== FILTERS =====
-const filterChips = document.querySelectorAll('.chip[data-filter]');
-let activeDropdownChip = null;
-
-filterChips.forEach(chip => {
-  chip.addEventListener('click', (e) => {
-    e.stopPropagation();
-    const filter = chip.dataset.filter;
-
-    if (filter === 'grupo') {
-      if (activeDropdownChip === chip && dropdownPopover.classList.contains('visible')) {
-        dropdownPopover.classList.remove('visible');
-        activeDropdownChip = null;
-        return;
-      }
-      showGroupDropdown(chip);
-      return;
-    }
-
-    if (filter === 'ordenes') {
-      if (activeDropdownChip === chip && dropdownPopover.classList.contains('visible')) {
-        dropdownPopover.classList.remove('visible');
-        activeDropdownChip = null;
-        return;
-      }
-      showOrderDropdown(chip);
-      return;
-    }
-
-    // Toggle filter
-    if (activeFilter === filter) {
-      activeFilter = null;
-      filterChips.forEach(c => c.classList.remove('chip-active'));
-    } else {
-      activeFilter = filter;
-      filterChips.forEach(c => { if (c.dataset.filter !== 'grupo') c.classList.remove('chip-active'); });
-      chip.classList.add('chip-active');
-    }
-
-    renderChatList();
-  });
-});
-
-function showGroupDropdown(chip) {
-  activeDropdownChip = chip;
-  const rect = chip.getBoundingClientRect();
-  const options = [
-    { label: 'Todos los grupos', value: null },
-    { label: 'Privados', value: 'privados' },
-    { label: 'Generales', value: 'generales' },
-    { label: 'Favoritos', value: 'favoritos' }
-  ];
-
-  dropdownPopover.innerHTML = options.map(opt =>
-    `<div class="dropdown-item ${groupFilter !== null && groupFilter === opt.value ? 'active' : ''}" data-group-value="${opt.value}">${opt.label}</div>`
-  ).join('');
-
-  dropdownPopover.style.left = rect.left + 'px';
-  dropdownPopover.style.top = (rect.bottom + 4) + 'px';
-  dropdownPopover.classList.add('visible');
-
-  // Attach click handlers
-  dropdownPopover.querySelectorAll('.dropdown-item').forEach(item => {
-    item.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const val = item.dataset.groupValue;
-      groupFilter = val === 'null' ? null : val;
-
-      // Update chip visual
-      const grupoChip = document.querySelector('.chip[data-filter="grupo"]');
-      if (groupFilter) {
-        grupoChip.classList.add('has-filter');
-        grupoChip.innerHTML = `${item.textContent} <i data-lucide="chevron-down"></i>`;
-      } else {
-        grupoChip.classList.remove('has-filter');
-        grupoChip.innerHTML = `Grupo <i data-lucide="chevron-down"></i>`;
-      }
-      refreshIcons();
-
-      dropdownPopover.classList.remove('visible');
-      activeDropdownChip = null;
-      renderChatList();
-    });
-  });
-}
-
-function showOrderDropdown(chip) {
-  activeDropdownChip = chip;
-  const rect = chip.getBoundingClientRect();
-  const options = [
-    { label: 'Todas las órdenes', value: 'all' },
-    { label: 'Order capture', value: 'order-capture' },
-    { label: 'Flash orders', value: 'flash-orders' }
-  ];
-
-  dropdownPopover.innerHTML = options.map(opt =>
-    `<div class="dropdown-item ${orderFilter === opt.value ? 'active' : ''}" data-order-value="${opt.value}">${opt.label}</div>`
-  ).join('');
-
-  dropdownPopover.style.left = rect.left + 'px';
-  dropdownPopover.style.top = (rect.bottom + 4) + 'px';
-  dropdownPopover.classList.add('visible');
-
-  dropdownPopover.querySelectorAll('.dropdown-item').forEach(item => {
-    item.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const clicked = item.dataset.orderValue;
-
-      // If clicking the already-active option → deselect and show contacts
-      if (clicked === orderFilter) {
-        orderFilter = null;
-        const ordenesChip = document.querySelector('.chip[data-filter="ordenes"]');
-        ordenesChip.classList.remove('has-filter');
-        ordenesChip.innerHTML = `Órdenes <i data-lucide="chevron-down"></i>`;
-        refreshIcons();
-        dropdownPopover.classList.remove('visible');
-        activeDropdownChip = null;
-        renderChatList();
-        return;
-      }
-
-      orderFilter = clicked;
-
-      const ordenesChip = document.querySelector('.chip[data-filter="ordenes"]');
-      const labelMap = { 'all': 'Órdenes', 'order-capture': 'Order capture', 'flash-orders': 'Flash orders' };
-      ordenesChip.classList.add('has-filter');
-      ordenesChip.innerHTML = `${labelMap[orderFilter]} <i data-lucide="chevron-down"></i>`;
-      refreshIcons();
-
-      dropdownPopover.classList.remove('visible');
-      activeDropdownChip = null;
-      renderChatList();
-    });
-  });
-}
+// ===== FILTERS (delegated to FilterChip molecule) =====
+initFilterChips();
 
 let selectedGroupMembers = new Set();
 const newGroupName = document.getElementById('newGroupName');

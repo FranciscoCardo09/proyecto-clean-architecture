@@ -1,0 +1,19 @@
+/* Participant items */
+.participant-row { display: flex; align-items: center; gap: 12px; }
+.participant-avatar { width: 36px; height: 36px; min-width: 36px; border-radius: 18px; display: flex; align-items: center; justify-content: center; position: relative; }
+.participant-avatar .avatar-initials { font-size: 12px; }
+.participant-avatar .status-dot { width: 10px; height: 10px; border-radius: 50%; position: absolute; bottom: -1px; right: -1px; border: 2px solid var(--color-fondo-panel); }
+
+.participant-avatar-bot {
+  width: 36px; height: 36px; min-width: 36px; border-radius: 18px;
+  background: #2b2c2f; border: 1px solid var(--color-acento);
+  display: flex; align-items: center; justify-content: center; position: relative;
+}
+
+.participant-avatar-bot i { color: var(--color-acento); font-size: 20px; }
+.participant-avatar-bot .status-dot { width: 10px; height: 10px; border-radius: 50%; position: absolute; bottom: -1px; right: -1px; border: 2px solid var(--color-fondo-panel); }
+.participant-info { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.participant-name-row { display: flex; align-items: center; gap: 4px; }
+.participant-name { font-size: 13px; font-weight: 500; }
+.participant-verified { color: var(--color-acento); font-size: 14px; }
+.participant-desc { font-size: 11px; color: var(--color-texto-tenue); }
