@@ -4,7 +4,7 @@
 
 Esta fase introduce la entidad `User` como base de toda la identidad en el sistema de chat. Sin un usuario registrado, ninguna otra operación tiene sentido. No hay autenticación real: la identidad se transmite mediante el header `X-User-ID` en cada request. El objetivo es poder registrar un participante con nombre, obtener la lista de participantes y que el sistema sepa siempre quién está realizando cada acción.
 
-## Estado: Incompleto
+## Estado: Backend completo — Frontend pendiente (`feature/frontend`)
 
 ## Dependencias: ninguna
 
@@ -72,10 +72,29 @@ En `app.js` o un archivo de utilidades importado, se define un wrapper genérico
 
 ## Definition of Done
 
-- [ ] La capa `domain/` compila sin importar nada de `client/`.
-- [ ] `POST /users` y `GET /users` funcionan correctamente con el servidor en memoria.
-- [ ] `NewUser("")` devuelve error. `NewUser("x")` devuelve error. `NewUser("Ma")` devuelve un User con UUID.
-- [ ] Tests unitarios del constructor de usuario y del repositorio en memoria pasan.
-- [ ] El header `X-User-ID` ausente en endpoints protegidos devuelve 400.
+### Backend (`feature/fase1-identity-backend` → mergeado a `development`)
+
+- [x] La capa `domain/` compila sin importar nada de `client/`.
+  - `backend/domain/errors/errors.go` — ErrInvalidName, ErrUserNotFound
+  - `backend/domain/entities/user.go` — struct User, constructor NewUser()
+  - `backend/domain/repository/user_repository.go` — interfaz UserRepository
+- [x] `POST /users` y `GET /users` funcionan correctamente con el servidor en memoria.
+  - `backend/client/handler/user_handler.go` — HandleCreateUser, HandleListUsers
+  - `backend/client/repository/memory/user_repository.go` — InMemoryUserRepository
+  - `backend/client/server.go` — router chi con CORS
+  - `backend/main.go` — composition root, ListenAndServe :8080
+- [x] `NewUser("")` devuelve error. `NewUser("x")` devuelve error. `NewUser("Ma")` devuelve un User con UUID.
+  - `backend/domain/entities/user_test.go` — 6 casos (vacío, 1 char, 2 chars, 30 chars, 31 chars, unicode)
+- [x] Tests unitarios del constructor de usuario y del repositorio en memoria pasan. (17/17)
+  - `backend/client/repository/memory/user_repository_test.go`
+  - `backend/app/usecases/create_user_test.go`
+  - `backend/app/usecases/list_users_test.go`
+  - `backend/client/handler/user_handler_test.go`
+- [x] El header `X-User-ID` ausente en endpoints protegidos devuelve 400.
+  - `backend/client/handler/middleware.go` — RequireUserID, UserIDFromContext
+  - `backend/client/handler/user_handler_test.go` — TestRequireUserID_Missing, TestRequireUserID_Present
+
+### Frontend (`feature/frontend`)
+
 - [ ] El formulario `UserSetup` valida longitud en el cliente antes de enviar al servidor.
 - [ ] `apiFetch` incluye `X-User-ID` automáticamente cuando hay usuario activo.

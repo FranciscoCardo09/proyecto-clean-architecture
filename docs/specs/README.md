@@ -44,7 +44,7 @@ La arquitectura de referencia describe **3 capas: domain → app → client**, y
 
 | Fase | Nombre | Estado | Dependencias |
 |------|--------|--------|--------------|
-| 1 | [Identidad de Usuario](fase-1-usuarios.md) | Incompleto | — |
+| 1 | [Identidad de Usuario](fase-1-usuarios.md) | Backend completo | — |
 | 2 | [Conversaciones 1:1](fase-2-conversaciones.md) | Incompleto | Fase 1 |
 | 3 | [Números de Secuencia](fase-3-secuencias.md) | Incompleto | Fase 2 |
 | 4 | [Cursor de Lectura y Delivery](fase-4-cursores.md) | Incompleto | Fase 3 |
