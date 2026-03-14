@@ -4,7 +4,7 @@
 
 Esta fase introduce la entidad `User` como base de toda la identidad en el sistema de chat. Sin un usuario registrado, ninguna otra operación tiene sentido. No hay autenticación real: la identidad se transmite mediante el header `X-User-ID` en cada request. El objetivo es poder registrar un participante con nombre, obtener la lista de participantes y que el sistema sepa siempre quién está realizando cada acción.
 
-## Estado: Backend completo — Frontend pendiente (`feature/frontend`)
+## Estado: Completo
 
 ## Dependencias: ninguna
 
@@ -52,21 +52,23 @@ Tests
 
 ## Frontend
 
-### Interfaz en Vanilla JS
+### Integración con servidor externo
 
-Como el frontend se basa puramente en Vanilla JS (sin frameworks), la lógica de ruteo e inicialización reside en `app.js`.
+El login lo maneja el servidor externo que embebe el chat. Antes de cargar los scripts del frontend, ese servidor inyecta:
 
-- **Pantalla de login**: Cuando la aplicación arranca (`window.onload` o el script de `app.js` es interpretado), si no existe un `user_id` en `localStorage`, se inyecta en el DOM (en el contenedor principal de `index.html`) un formulario crudo para registrar el nombre.
-- **Flujo de app.js**: 
-  1. Se adosa un EventListener al formulario.
-  2. La validación (2 a 30 caracteres) se hace mediante un `if (name.length < 2 || name.length > 30)` en `app.js` y muestra error en un div crudo si falla.
-  3. Si es correcto, utiliza `fetch('/users')` para hacer el `POST`.
-  4. La respuesta 201 deposita el `{id, name}` en `localStorage` y actualiza la variable de estado global `window.currentUser` en `app.js`.
-  5. Se re-crea la vista inyectando el layout principal del chat (escondiendo el login y mostrando el `sidebar` y `chat-area`).
+```html
+<script>
+  window.currentUser = { id: "uuid-del-usuario", name: "Nombre" };
+</script>
+```
 
-### Helper de peticiones
+### Helper de peticiones (`front/login.js`)
 
-En `app.js` o un archivo de utilidades importado, se define un wrapper genérico `apiFetch()` envolviendo el `fetch` nativo del navegador que lee el `window.currentUser.id` y siempre de forma transparente inyecta el header `X-User-ID: <id>`, para acoplarse con la necesidad de autenticación de la fase.
+`apiFetch(path, opts)` envuelve `fetch` nativo y agrega automáticamente:
+- `Content-Type: application/json`
+- `X-User-ID: <window.currentUser.id>` (si hay usuario activo)
+
+`API_BASE` apunta a `http://localhost:8080` en desarrollo. En producción se reemplaza por la URL real del backend.
 
 ---
 
@@ -94,7 +96,7 @@ En `app.js` o un archivo de utilidades importado, se define un wrapper genérico
   - `backend/client/handler/middleware.go` — RequireUserID, UserIDFromContext
   - `backend/client/handler/user_handler_test.go` — TestRequireUserID_Missing, TestRequireUserID_Present
 
-### Frontend (`feature/frontend`)
+### Frontend (`development`)
 
-- [ ] El formulario `UserSetup` valida longitud en el cliente antes de enviar al servidor.
-- [ ] `apiFetch` incluye `X-User-ID` automáticamente cuando hay usuario activo.
+- [x] `apiFetch` incluye `X-User-ID` automáticamente cuando hay usuario activo.
+  - `front/login.js` — apiFetch(), API_BASE, window.currentUser

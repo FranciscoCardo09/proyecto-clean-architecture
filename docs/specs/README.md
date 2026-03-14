@@ -2,7 +2,7 @@
 
 Spec técnico para implementar el sistema de mensajería sobre el backend Go con clean architecture.
 
-Cada archivo de fase describe backend (Go) y frontend (Svelte 5) de forma conjunta.
+Cada archivo de fase describe backend (Go) y frontend (Vanilla JS) de forma conjunta.
 
 - **Fases 1–15:** implementación de referencia existente, marcadas como **Incompleto** hasta cerrar brechas de seguridad, límites operativos y validación E2E.
 - **Fases 16–20:** features nuevas especificadas y listas para implementar.
@@ -44,7 +44,7 @@ La arquitectura de referencia describe **3 capas: domain → app → client**, y
 
 | Fase | Nombre | Estado | Dependencias |
 |------|--------|--------|--------------|
-| 1 | [Identidad de Usuario](fase-1-usuarios.md) | Backend completo | — |
+| 1 | [Identidad de Usuario](fase-1-usuarios.md) | Completo | — |
 | 2 | [Conversaciones 1:1](fase-2-conversaciones.md) | Incompleto | Fase 1 |
 | 3 | [Números de Secuencia](fase-3-secuencias.md) | Incompleto | Fase 2 |
 | 4 | [Cursor de Lectura y Delivery](fase-4-cursores.md) | Incompleto | Fase 3 |
