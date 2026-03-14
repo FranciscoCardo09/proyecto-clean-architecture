@@ -1,0 +1,10 @@
+/* === Atom: Avatar === */
+.avatar { width: 48px; height: 48px; min-width: 48px; border-radius: 24px; display: flex; align-items: center; justify-content: center; position: relative; }
+.avatar-initials { color: #FFFFFF; font-size: 16px; font-weight: 600; }
+.avatar-private { background: #1A2A3A; color: #00D4FF; font-size: 20px; }
+.avatar-private i, .avatar-private svg { color: #00D4FF; width: 20px !important; height: 20px !important; }
+.header-avatar { width: 40px; height: 40px; min-width: 40px; border-radius: 20px; display: flex; align-items: center; justify-content: center; position: relative; }
+.header-avatar .avatar-initials { font-size: 14px; }
+.header-avatar .status-dot { display: none; }
+.header-avatar-private { background: #1A2A3A; width: 48px; height: 48px; min-width: 48px; border-radius: 24px; display: flex; align-items: center; justify-content: center; color: #00D4FF; font-size: 20px; }
+.header-avatar-private i, .header-avatar-private svg { color: #00D4FF; width: 20px !important; height: 20px !important; }

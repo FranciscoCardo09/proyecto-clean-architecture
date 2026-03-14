@@ -1,0 +1,286 @@
+/* === MessageBubble molecule === */
+
+/* Forwarded label */
+.bubble-forwarded-label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: rgba(255,255,255,0.50);
+  margin-bottom: 4px;
+  font-style: italic;
+}
+.bubble-forwarded-label svg { opacity: 0.55; flex-shrink: 0; }
+
+/* Message rows */
+.message-row {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 10px;
+  position: relative;
+  padding: 3px 16px;
+  box-sizing: border-box;
+  cursor: default;
+}
+
+.message-row:hover { }
+
+.message-row.received { justify-content: flex-start; }
+.message-row.sent { justify-content: flex-end; }
+
+/* Emoji reaction button on hover */
+.msg-reaction-btn {
+  width: 20px;
+  height: 20px;
+  border-radius: 10px;
+  background: none;
+  border: none;
+  color: #8B8D91;
+  font-size: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s;
+  flex-shrink: 0;
+}
+
+.message-row:hover .msg-reaction-btn {
+  opacity: 1;
+}
+
+.msg-reaction-btn:hover {
+  opacity: 1;
+}
+
+.msg-reaction-btn i {
+  color: #8B8D91;
+  font-size: 10px;
+}
+
+/* Sent messages: reaction button goes BEFORE the bubble */
+.message-row.sent .msg-reaction-btn { order: -1; }
+
+/* Bubbles */
+.bubble { max-width: 340px; padding: 10px 28px 10px 14px; display: flex; flex-direction: column; gap: 2px; position: relative; overflow: hidden; }
+.bubble-received { background: var(--color-burbuja-recibida); border-radius: 0 18px 18px 18px; box-shadow: 0 2px 8px #00000030; }
+.bubble-sent { background: #00728A; border-radius: 18px 0 18px 18px; }
+
+.bubble-text { font-size: 13.5px; line-height: 1.4; word-wrap: break-word; word-break: break-word; }
+.bubble-received .bubble-text { color: var(--color-texto-principal); }
+.bubble-sent .bubble-text { color: #FFFFFF; }
+
+/* Invisible spacer that reserves room for the time at end of last line */
+.bubble-spacer {
+  display: inline-block;
+  width: 52px;   /* ~width of time */
+  height: 1px;
+}
+.bubble-sent .bubble-spacer { width: 72px; } /* time + status icons */
+
+/* Time / meta absolutely anchored bottom-right of bubble */
+.bubble-time-abs,
+.bubble-meta-abs {
+  position: absolute;
+  bottom: 6px;
+  right: 10px;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.bubble-meta { display: flex; align-items: center; gap: 3px; }
+.bubble-time { font-size: 10px; white-space: nowrap; }
+.bubble-received .bubble-time { color: var(--color-texto-tenue); }
+.bubble-sent .bubble-time { color: #FFFFFF99; }
+
+/* Message reactions display */
+.bubble-container {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+}
+
+.message-row.has-reactions {
+  margin-bottom: 14px;
+}
+
+.bubble-reactions {
+  position: absolute;
+  bottom: -13px;
+  right: 6px;
+  display: flex;
+  gap: 1px;
+  background: #3a3c40;
+  border-radius: 12px;
+  padding: 2px 6px;
+  box-shadow: 0 2px 6px #00000060;
+  z-index: 2;
+}
+
+.message-row.received .bubble-reactions {
+  right: auto;
+  left: 6px;
+}
+
+.bubble-reaction {
+  font-size: 14px;
+  cursor: pointer;
+  transition: transform 0.1s;
+  line-height: 1.2;
+}
+
+.bubble-reaction:hover {
+  transform: scale(1.2);
+}
+
+/* === Message hover menu button === */
+.msg-menu-btn {
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  width: 20px;
+  height: 20px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  color: #8B8D91;
+  padding: 0;
+  z-index: 3;
+}
+
+.msg-menu-btn.sent {
+  color: #ffffffaa;
+}
+
+.msg-menu-btn svg {
+  width: 13px !important;
+  height: 13px !important;
+  stroke-width: 2 !important;
+}
+
+.bubble-container:hover .msg-menu-btn {
+  display: flex;
+}
+
+.msg-menu-btn:hover {
+  color: #fff;
+}
+
+/* === Reply Quote inside bubble === */
+.reply-quote {
+  display: flex;
+  gap: 8px;
+  background: rgba(0,0,0,0.30);
+  border-radius: 0 14px 8px 8px;
+  padding: 0 10px 0 0;
+  margin: -6px -24px 8px -10px;
+  cursor: pointer;
+  overflow: hidden;
+  min-height: 48px;
+  align-items: stretch;
+}
+
+.bubble-sent .reply-quote { border-radius: 14px 0 8px 8px; }
+
+.reply-quote:hover { background: rgba(0,0,0,0.42); }
+
+.reply-quote-accent {
+  width: 5px;
+  min-width: 5px;
+  border-radius: 0 0 0 4px;
+  align-self: stretch;
+  background: var(--color-acento);
+}
+
+.reply-quote.self  .reply-quote-accent { background: #00D4FF; }
+.reply-quote.other .reply-quote-accent { background: #4ADE80; }
+
+.reply-quote-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow: hidden;
+  justify-content: center;
+  padding: 8px 0;
+}
+
+.reply-quote-sender {
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.reply-quote-sender.self  { color: #00D4FF; }
+.reply-quote-sender.other { color: #4ADE80; }
+
+.reply-quote-text {
+  font-size: 12px;
+  color: rgba(255,255,255,0.65);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 240px;
+}
+
+/* checkbox on each message row in selection mode */
+.message-row.selection-mode {
+  padding-left: 48px;
+  padding-top: 3px;
+  padding-bottom: 3px;
+  position: relative;
+  cursor: pointer;
+  transition: background 0.1s;
+}
+.message-row.selection-mode .msg-checkbox {
+  position: absolute;
+  left: 13px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 18px; height: 18px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255,255,255,0.25);
+  background: transparent;
+  display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0;
+  transition: border-color 0.15s, background 0.15s;
+}
+.message-row.selection-mode.selected .msg-checkbox {
+  background: var(--color-acento);
+  border-color: var(--color-acento);
+}
+.message-row.selection-mode.selected .msg-checkbox::after {
+  content: '';
+  width: 5px; height: 8px;
+  border: 1.5px solid #fff;
+  border-top: none; border-left: none;
+  transform: rotate(45deg) translateY(-1px);
+  display: block;
+}
+.message-row.selection-mode.selected {
+  background: rgba(0, 147, 172, 0.10);
+}
+/* hide reaction btn and menu btn in selection mode */
+.message-row.selection-mode .msg-reaction-btn,
+.message-row.selection-mode .msg-menu-btn { display: none !important; }
+
+/* Deleted message tombstone */
+.bubble-deleted {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 14px !important;
+  opacity: 0.6;
+  font-style: italic;
+  min-width: 0;
+  background: transparent !important;
+  border: 1.5px solid rgba(255,255,255,0.18) !important;
+}
+.bubble-deleted span { font-size: 13px; color: rgba(255,255,255,0.65); }
+.bubble-deleted svg { flex-shrink: 0; color: rgba(255,255,255,0.45); }
+.bubble-sent.bubble-deleted { border-color: rgba(255,255,255,0.2) !important; }

@@ -1,0 +1,25 @@
+{
+  "name": "chat-quantex",
+  "version": "1.0.0",
+  "description": "Interfaz de chat web construida con HTML, CSS y JavaScript vanilla.",
+  "main": "app.js",
+  "scripts": {
+    "start": "serve . -l 5500",
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/NicoPagani27/Chat-Quantex.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/NicoPagani27/Chat-Quantex/issues"
+  },
+  "homepage": "https://github.com/NicoPagani27/Chat-Quantex#readme",
+  "devDependencies": {
+    "serve": "^14.2.6"
+  }
+}

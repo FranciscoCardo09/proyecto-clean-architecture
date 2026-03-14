@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Quantex Chat</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="atoms/StatusBadge/StatusBadge.css">
+  <link rel="stylesheet" href="atoms/DateSeparator/DateSeparator.css">
+  <link rel="stylesheet" href="atoms/UnreadBadge/UnreadBadge.css">
+  <link rel="stylesheet" href="atoms/MessageStatus/MessageStatus.css">
+  <link rel="stylesheet" href="atoms/Avatar/Avatar.css">
+  <link rel="stylesheet" href="molecules/InputBar/InputBar.css">
+  <link rel="stylesheet" href="molecules/MessageBubble/MessageBubble.css">
+  <link rel="stylesheet" href="molecules/FilterChip/FilterChip.css">
+  <link rel="stylesheet" href="molecules/ParticipantItem/ParticipantItem.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+  <!-- Pagina de fondo negro con header -->
+  <div class="page">
+    <header class="page-header">
+      <span class="page-title">Mi Aplicaci&oacute;n</span>
+      <button class="chat-open-btn" id="chatOpenBtn">
+        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+        </svg>
+        <span class="chat-open-badge" id="chatOpenBadge" style="display:none;">0</span>
+      </button>
+    </header>
+    <div class="page-content">
+      <!-- Contenido de la pagina de fondo -->
+    </div>
+  </div>
+
+  <!-- Chat Container (se desliza desde la derecha) -->
+  <div class="chat-container" id="chatContainer">
+    <!-- Pestana para cerrar todo el chat (borde izquierdo) -->
+    <div class="chat-close-tab" id="chatCloseTab">
+      <i data-lucide="chevron-right"></i>
+    </div>
+
+    <div class="chat-wrapper">
+      <!-- Panel Izquierdo (Sidebar) -->
+      <aside class="sidebar" id="sidebar">
+        <div class="sidebar-header">
+          <h1 class="sidebar-title">Chat</h1>
+          <button class="chip chip-add" id="chipAdd"><i data-lucide="square-pen"></i></button>
+        </div>
+
+        <div class="search-row">
+          <div class="search-bar">
+            <i data-lucide="search" class="search-icon"></i>
+            <input type="text" class="search-input" placeholder="Buscar o iniciar un chat" id="searchInput">
+          </div>
+        </div>
+
+        <div class="filters-row">
+          <button class="chip chip-active" data-filter="conectados">Conectados</button>
+          <button class="chip" data-filter="desconectados">Desconectados</button>
+          <button class="chip" data-filter="no-leidos">No le&iacute;dos</button>
+          <button class="chip chip-dropdown" data-filter="grupo">
+            Grupo <i data-lucide="chevron-down"></i>
+          </button>
+          <button class="chip chip-dropdown" data-filter="ordenes">
+            Órdenes <i data-lucide="chevron-down"></i>
+          </button>
+        </div>
+
+        <div class="archived-banner" id="archivedBanner" style="display:none;">
+          <div class="archived-banner-icon">
+            <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="21 8 21 21 3 21 3 8"/><rect x="1" y="3" width="22" height="5"/><line x1="10" y1="12" x2="14" y2="12"/></svg>
+          </div>
+          <span class="archived-banner-label">Archivados</span>
+          <span class="archived-banner-count" id="archivedCount"></span>
+        </div>
+        <div class="chat-list" id="chatList"></div>
+      </aside>
+
+      <!-- Panel Derecho -->
+      <main class="main-panel" id="mainPanel">
+        <div class="empty-state" id="emptyState">
+          <img src="quantex1.png" alt="Quantex" class="empty-logo">
+          <p class="empty-text">Selecciona una conversaci&oacute;n</p>
+        </div>
+
+        <div class="chat-view" id="chatView" style="display:none;">
+          <div class="chat-header" id="chatHeader"></div>
+          <div class="selection-header" id="selectionHeader" style="display:none;">
+            <button class="selection-cancel-btn" id="selectionCancelBtn"><i data-lucide="x"></i></button>
+            <span class="selection-count" id="selectionCount">0 seleccionados</span>
+          </div>
+          <div class="chat-search-bar" id="chatSearchBar" style="display:none;">
+            <i data-lucide="search" class="chat-search-bar-icon"></i>
+            <input type="text" class="chat-search-input" placeholder="Buscar en el chat..." id="chatSearchInput">
+            <span class="chat-search-count" id="chatSearchCount"></span>
+            <button class="chat-search-close" id="chatSearchClose"><i data-lucide="x"></i></button>
+          </div>
+          <div class="pinned-banner" id="pinnedBanner" style="display:none;">
+            <i data-lucide="pin"></i>
+            <div class="pinned-banner-content">
+              <span class="pinned-banner-label">Mensaje fijado</span>
+              <span class="pinned-banner-text" id="pinnedBannerText"></span>
+            </div>
+            <button class="pinned-banner-close" id="pinnedBannerClose"><i data-lucide="x"></i></button>
+          </div>
+          <div class="messages-area" id="messagesArea"></div>
+          <div class="reply-bar" id="replyBar" style="display:none;">
+            <div class="reply-bar-accent" id="replyBarAccent"></div>
+            <div class="reply-bar-content">
+              <span class="reply-bar-sender" id="replyBarSender"></span>
+              <span class="reply-bar-text" id="replyBarText"></span>
+            </div>
+            <button class="reply-bar-close" id="replyBarClose"><i data-lucide="x"></i></button>
+          </div>
+          <div class="input-bar" id="inputBar">
+            <button class="input-emoji" id="inputEmojiBtn"><i data-lucide="smile"></i></button>
+            <div class="input-field-wrapper">
+              <input type="text" class="input-field" placeholder="Escribe un mensaje" id="messageInput">
+            </div>
+            <button class="send-btn" id="sendBtn">
+              <i data-lucide="send"></i>
+            </button>
+          </div>
+          <div class="selection-action-bar" id="selectionActionBar" style="display:none;">
+            <button class="sel-action-btn" id="selForwardBtn">
+              <i data-lucide="share-2"></i>
+              <span>Reenviar</span>
+            </button>
+            <button class="sel-action-btn danger" id="selDeleteBtn">
+              <i data-lucide="trash-2"></i>
+              <span>Eliminar</span>
+            </button>
+          </div>
+          <div class="undo-toast" id="undoToast" style="display:none;">
+            <span class="undo-toast-text" id="undoToastText">Mensaje eliminado</span>
+            <button class="undo-toast-btn" id="undoToastBtn">Deshacer</button>
+            <div class="undo-toast-bar" id="undoToastBar"></div>
+          </div>
+        </div>
+      </main>
+
+      <!-- Panel de Participantes -->
+      <div class="participants-panel" id="participantsPanel">
+        <div class="participants-header">
+          <span class="participants-title">Participantes</span>
+          <button class="participants-close" id="closeParticipants">
+            <i data-lucide="x"></i>
+          </button>
+        </div>
+        <div class="participants-divider"></div>
+        <div class="participants-list" id="participantsList"></div>
+      </div>
+
+      <!-- Panel Info Mensaje -->
+      <div class="msg-info-panel" id="msgInfoPanel">
+        <div class="participants-header">
+          <span class="participants-title">Info. del mensaje</span>
+          <button class="participants-close" id="msgInfoClose"><i data-lucide="x"></i></button>
+        </div>
+        <div class="participants-divider"></div>
+        <div class="msg-info-bubble-preview" id="msgInfoBubble"></div>
+        <div class="participants-divider"></div>
+        <div class="msg-info-body" id="msgInfoBody"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Menu Contextual Chat -->
+  <div class="msg-context-menu" id="contextMenu">
+    <div class="msg-context-item" data-action="archive"><i data-lucide="archive"></i><span>Archivar chat</span></div>
+    <div class="msg-context-item" data-action="mute"><i data-lucide="bell-off"></i><span>Silenciar notificaciones</span></div>
+    <div class="msg-context-item" data-action="pin"><i data-lucide="pin"></i><span>Fijar chat</span></div>
+    <div class="msg-context-item" data-action="unread"><i data-lucide="message-circle-off"></i><span>Marcar como no le&iacute;do</span></div>
+    <div class="msg-context-separator"></div>
+    <div class="msg-context-item danger" data-action="delete"><i data-lucide="trash-2"></i><span>Eliminar chat</span></div>
+  </div>
+
+  <!-- Menu Contextual Mensaje -->
+  <div class="msg-context-menu" id="msgContextMenu"></div>
+
+  <!-- Popover Desplegable -->
+  <div class="dropdown-popover" id="dropdownPopover"></div>
+
+  <!-- Emoji Picker Popover -->
+  <div class="emoji-picker" id="emojiPicker"></div>
+
+  <!-- Input Emoji Picker Popover -->
+  <div class="emoji-picker input-emoji-picker" id="inputEmojiPicker"></div>
+
+  <!-- Modal Crear Grupo -->
+  <div class="new-chat-modal" id="newChatModal">
+    <div class="new-chat-content">
+      <div class="new-chat-header">
+        <span>Crear Grupo</span>
+        <button class="new-chat-close" id="newChatClose"><i data-lucide="x"></i></button>
+      </div>
+      <div class="new-chat-form">
+        <input type="text" class="new-chat-name-input" placeholder="Nombre del grupo..." id="newGroupName">
+      </div>
+      <div class="new-chat-section-title">Agregar participantes</div>
+      <div class="new-chat-search">
+        <div class="search-bar">
+          <i data-lucide="search" class="search-icon"></i>
+          <input type="text" class="search-input" placeholder="Buscar contacto..." id="newChatSearch">
+        </div>
+      </div>
+      <div class="new-chat-list" id="newChatList"></div>
+      <div class="new-chat-footer">
+        <button class="new-chat-create-btn" id="newGroupCreateBtn">Crear grupo</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Forward Modal -->
+  <div class="new-chat-modal" id="forwardModal">
+    <div class="new-chat-content">
+      <div class="new-chat-header">
+        <span>Reenviar mensaje</span>
+        <button class="new-chat-close" id="forwardModalClose"><i data-lucide="x"></i></button>
+      </div>
+      <div class="new-chat-search">
+        <div class="search-bar">
+          <i data-lucide="search" class="search-icon"></i>
+          <input type="text" class="search-input" placeholder="Buscar contacto..." id="forwardSearch">
+        </div>
+      </div>
+      <div class="new-chat-list" id="forwardContactList"></div>
+      <div class="new-chat-footer">
+        <button class="new-chat-create-btn" id="forwardSendBtn">Reenviar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Delete Confirm -->
+  <div class="delete-confirm-overlay" id="deleteConfirmOverlay" style="display:none;">
+    <div class="delete-confirm-sheet">
+      <div class="delete-confirm-title">Eliminar mensaje</div>
+      <button class="delete-confirm-btn danger" onclick="doDelete('all')"><i data-lucide="trash-2"></i><span>Eliminar para todos</span></button>
+      <button class="delete-confirm-btn" onclick="doDelete('me')"><i data-lucide="eye-off"></i><span>Eliminar para mí</span></button>
+      <button class="delete-confirm-btn cancel" onclick="document.getElementById('deleteConfirmOverlay').style.display='none'"><span>Cancelar</span></button>
+    </div>
+  </div>
+
+  <!-- Delete Chat Confirm -->
+  <div class="delete-confirm-overlay" id="deleteChatOverlay" style="display:none;">
+    <div class="delete-confirm-sheet">
+      <div class="delete-confirm-title">¿Eliminar chat?</div>
+      <p class="delete-confirm-desc" id="deleteChatDesc"></p>
+      <button class="delete-confirm-btn danger" onclick="deleteChat()"><i data-lucide="trash-2"></i><span>Eliminar chat</span></button>
+      <button class="delete-confirm-btn cancel" onclick="document.getElementById('deleteChatOverlay').style.display='none'"><span>Cancelar</span></button>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+  <script src="atoms/StatusBadge/StatusBadge.js"></script>
+  <script src="atoms/Avatar/Avatar.js"></script>
+  <script src="atoms/DateSeparator/DateSeparator.js"></script>
+  <script src="atoms/UnreadBadge/UnreadBadge.js"></script>
+  <script src="atoms/MessageStatus/MessageStatus.js"></script>
+  <script src="molecules/InputBar/InputBar.js"></script>
+  <script src="molecules/MessageBubble/MessageBubble.js"></script>
+  <script src="molecules/FilterChip/FilterChip.js"></script>
+  <script src="molecules/ParticipantItem/ParticipantItem.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
