@@ -4,7 +4,7 @@
 
 Cada mensaje en una conversación recibe un número de secuencia entero incremental (`seq_id`) asignado por el servidor en el momento de guardarlo. Este número es la fuente de verdad para el orden de los mensajes y la base del sistema de cursores de lectura y entrega. Sin `seq_id`, no es posible decir "leí hasta aquí" ni ordenar conversaciones por actividad real de servidor. Esta fase también define el criterio de ordenación de la lista de conversaciones: la más activa (mayor `seq_id` conocido) aparece primero.
 
-## Estado: Incompleto
+## Estado: Completo (backend)
 
 ## Dependencias: Fase 2
 
@@ -74,10 +74,33 @@ La implementación en el cliente utiliza una arquitectura **Vanilla JS** (Proyec
 
 ## Definition of Done
 
-- [ ] El primer mensaje de cualquier conversación recibe `seq_id = 1`.
-- [ ] Dos goroutines guardando mensajes concurrentemente en la misma conversación nunca producen `seq_id` duplicados.
-- [ ] `GetAfterSeq(convId, 0, 100)` devuelve todos los mensajes ordenados por `seq_id` ascendente.
-- [ ] `GetLastSeq` en una conversación vacía devuelve 0, no error.
-- [ ] El `seq_id` de un mensaje soft-deleted no cambia después de la eliminación.
-- [ ] Los contadores de secuencia son independientes por conversación.
-- [ ] Tests de concurrencia para la asignación atómica de `seq_id` pasan sin fallos.
+- [x] El primer mensaje de cualquier conversación recibe `seq_id = 1`.
+- [x] Dos goroutines guardando mensajes concurrentemente en la misma conversación nunca producen `seq_id` duplicados.
+- [x] `GetAfterSeq(convId, 0, 100)` devuelve todos los mensajes ordenados por `seq_id` ascendente.
+- [x] `GetLastSeq` en una conversación vacía devuelve 0, no error.
+- [ ] El `seq_id` de un mensaje soft-deleted no cambia después de la eliminación. _(pendiente: soft-delete se introduce en Fase 14)_
+- [x] Los contadores de secuencia son independientes por conversación.
+- [x] Tests de concurrencia para la asignación atómica de `seq_id` pasan sin fallos.
+
+## Archivos modificados (backend)
+
+```
+domain/entities/message.go                     Campo SeqID uint64 (asignado por el repo, 0 desde constructor)
+domain/entities/message_test.go                +TestNewMessage_SeqIDZero
+domain/repository/message_repository.go        Save → (Message, error); +FindByConversationIDAfterSeq; +GetLastSeq
+app/usecases/send_message.go                   Propaga el mensaje con SeqID asignado devuelto por Save
+app/usecases/send_message_test.go              Verifica SeqID=1 en happy path
+app/usecases/list_messages.go                  Firma: Execute(..., afterSeq uint64, limit int); usa FindByConversationIDAfterSeq
+app/usecases/list_messages_test.go             +TestListMessages_AfterSeq, +TestListMessages_WithLimit
+app/usecases/list_conversations.go             Nueva dep msgRepo; ordena por GetLastSeq desc
+app/usecases/list_conversations_test.go        +TestListConversations_OrderedByActivity
+client/repository/memory/message_repository.go lastSeq map[string]uint64; asignación atómica en Save; 2 métodos nuevos
+client/repository/memory/message_repository_test.go +8 tests: SeqID, independencia, concurrencia, afterSeq, limit, GetLastSeq
+client/handler/conversation_handler.go         seq_id en messageResponse y lastMessageResponse; parse after_seq/limit
+client/handler/conversation_handler_test.go    +4 tests: seq_id en send, after_seq, after_seq inválido, orden por actividad
+main.go                                        NewListConversationsUseCase(convRepo, msgRepo)
+```
+
+## Cobertura de tests (backend)
+
+59 tests en total (17 Fase 1 + 30 Fase 2 + 12 Fase 3). Todos pasan con `go test ./...`.

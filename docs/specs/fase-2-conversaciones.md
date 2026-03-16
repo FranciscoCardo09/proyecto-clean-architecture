@@ -4,7 +4,7 @@
 
 Esta fase introduce la entidad `Conversation` que vincula a dos usuarios en un canal de mensajes. Define las reglas de creación idempotente (una conversación entre A y B es única, sin importar quién la crea o cuántas veces), el modelo de acceso (cada usuario solo ve sus propias conversaciones) y la inmutabilidad del historial (los mensajes no pueden eliminarse de forma destructiva). Es la base sobre la que se construyen todas las fases de mensajería.
 
-## Estado: Incompleto
+## Estado: Completo (backend)
 
 ## Dependencias: Fase 1
 
@@ -79,10 +79,33 @@ Para renderizar el panel lateral (Sidebar), el sistema itera sobre la lista de c
 
 ## Definition of Done
 
-- [ ] La capa `domain/` compila sin importar nada de `client/`.
-- [ ] `POST /conversations` entre los mismos participantes devuelve la misma conversación en llamadas repetidas (idempotencia).
-- [ ] `GetByParticipants` es simétrico: A-B y B-A devuelven la misma conversación.
-- [ ] No existe endpoint de borrado destructivo de mensajes para el usuario final.
-- [ ] `GET /conversations/{id}/messages` incluye el campo `sender_name` en cada mensaje de la respuesta.
-- [ ] Un usuario no participante recibe 403 al intentar leer mensajes de una conversación ajena.
-- [ ] Tests del repositorio en memoria pasan: simetría de `GetByParticipants` e inmutabilidad del historial.
+- [x] La capa `domain/` compila sin importar nada de `client/`.
+- [x] `POST /conversations` entre los mismos participantes devuelve la misma conversación en llamadas repetidas (idempotencia).
+- [x] `GetByParticipants` es simétrico: A-B y B-A devuelven la misma conversación.
+- [x] No existe endpoint de borrado destructivo de mensajes para el usuario final.
+- [x] `GET /conversations/{id}/messages` incluye el campo `sender_name` en cada mensaje de la respuesta.
+- [x] Un usuario no participante recibe 403 al intentar leer mensajes de una conversación ajena.
+- [x] Tests del repositorio en memoria pasan: simetría de `GetByParticipants` e inmutabilidad del historial.
+
+## Archivos implementados (backend)
+
+```
+domain/errors/errors.go                          5 errores nuevos (ErrSameParticipant, ErrConversationNotFound, ErrNotParticipant, ErrEmptyContent, ErrMessageTooLong)
+domain/entities/conversation.go                  Entidad con normalización lexicográfica y helpers HasParticipant/OtherParticipant
+domain/entities/message.go                       Entidad con validación de contenido (no vacío, max 4000 chars Unicode)
+domain/repository/conversation_repository.go     Interfaz: Save, FindByID, FindByParticipants, FindByUserID
+domain/repository/message_repository.go          Interfaz: Save, FindByConversationID, FindLastByConversationID
+app/usecases/create_conversation.go              Idempotente: verifica usuarios, normaliza, busca existente o crea
+app/usecases/list_conversations.go               Lista conversaciones por usuario
+app/usecases/send_message.go                     Valida participante + contenido, agrega al historial
+app/usecases/list_messages.go                    Valida participante, devuelve historial
+client/repository/memory/conversation_repository.go  Índice doble: por ID y por clave p1:p2 normalizada
+client/repository/memory/message_repository.go       Log de solo-adición por conversationID
+client/handler/conversation_handler.go           4 handlers HTTP, resolución de sender_name y other_participant
+client/server.go                                 Grupo /conversations con middleware RequireUserID
+main.go                                          Wiring completo de repos, use cases y handlers
+```
+
+## Cobertura de tests (backend)
+
+47 tests en total (17 Fase 1 + 30 Fase 2). Todos pasan con `go test ./...`.

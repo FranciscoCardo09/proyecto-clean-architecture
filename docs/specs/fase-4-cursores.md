@@ -4,7 +4,7 @@
 
 Esta fase introduce los cursores: estructuras que registran, por cada par usuario-conversación, hasta qué número de secuencia fue entregado el mensaje al dispositivo (`last_delivered_seq`) y hasta qué número lo leyó el usuario (`last_read_seq`). Sin cursores, no hay forma de derivar si un mensaje está en estado "enviado", "entregado" o "leído", ni de calcular cuántos mensajes no leídos tiene una conversación. Es la base del sistema de estados de mensaje que se completa en fases posteriores.
 
-## Estado: Incompleto
+## Estado: Completo (backend)
 
 ## Dependencias: Fase 3
 
@@ -75,10 +75,61 @@ La implementación en el cliente utiliza una arquitectura **Vanilla JS** (Proyec
 
 ## Definition of Done
 
-- [ ] `AdvanceRead` y `AdvanceDelivery` nunca retroceden el cursor.
-- [ ] `Get` de un cursor inexistente devuelve un cursor con ambos valores en 0, no error.
-- [ ] `PUT` del cursor de entrega es idempotente: enviarlo dos veces con el mismo valor no cambia el estado.
-- [ ] La invariante `last_delivered_seq >= last_read_seq` se mantiene en todos los casos, incluyendo cuando se avanza `last_read_seq` por encima de `last_delivered_seq`.
-- [ ] Tests unitarios de avance y retroceso de cursores pasan, incluyendo casos de intento de retroceso.
-- [ ] El badge de no leídos en el sidebar se calcula correctamente a partir de `last_seq - last_read_seq`.
-- [ ] El delivery ACK se envía automáticamente al recibir mensajes ajenos por WebSocket.
+- [x] `AdvanceRead` y `AdvanceDelivery` nunca retroceden el cursor.
+- [x] `Get` de un cursor inexistente devuelve un cursor con ambos valores en 0, no error.
+- [x] `PUT` del cursor de entrega es idempotente: enviarlo dos veces con el mismo valor no cambia el estado.
+- [x] La invariante `last_delivered_seq >= last_read_seq` se mantiene en todos los casos, incluyendo cuando se avanza `last_read_seq` por encima de `last_delivered_seq`.
+- [x] Tests unitarios de avance y retroceso de cursores pasan, incluyendo casos de intento de retroceso.
+- [x] El badge de no leídos en el sidebar (`unread_count` en `GET /conversations`) se calcula correctamente a partir de `lastSeq - lastReadSeq`.
+- [ ] El delivery ACK se envía automáticamente al recibir mensajes ajenos por WebSocket. _(requiere WebSocket — Fase 6)_
+- [x] `seq > lastSeq` de la conversación devuelve 400 (`ErrSeqExceedsLast`).
+- [x] Tests de concurrencia pasan: N goroutines sobre el mismo cursor, sin data races, valor final correcto.
+
+---
+
+## Endpoints implementados
+
+```
+GET  /conversations/{id}/cursor          → 200 { user_id, conversation_id, last_delivered_seq, last_read_seq }
+PUT  /conversations/{id}/cursor/delivery → 200 { cursor actualizado }   body: { "seq": N }
+PUT  /conversations/{id}/cursor/read     → 200 { cursor actualizado }   body: { "seq": N }
+```
+
+`GET /conversations` ahora incluye `unread_count` en cada ítem:
+```json
+{ "id": "...", "other_participant": {...}, "last_message": {...}, "unread_count": 2 }
+```
+
+---
+
+## Archivos nuevos (backend)
+
+```
+domain/entities/cursor.go                        Entidad con AdvanceDelivery/AdvanceRead y sus invariantes
+domain/entities/cursor_test.go                   9 tests: zero value, advance, same, lower, auto-corrección
+domain/repository/cursor_repository.go           Interfaz: Get, AdvanceDelivery, AdvanceRead
+app/usecases/get_cursor.go                       Valida participante, delega a cursorRepo.Get
+app/usecases/get_cursor_test.go                  4 tests
+app/usecases/advance_delivery.go                 Valida participante + seq range, delega a AdvanceDelivery
+app/usecases/advance_delivery_test.go            6 tests
+app/usecases/advance_read.go                     Ídem para lectura, auto-corrige delivered si read lo supera
+app/usecases/advance_read_test.go                7 tests
+client/repository/memory/cursor_repository.go   In-memory con sync.RWMutex, clave "userID:conversationID"
+client/repository/memory/cursor_repository_test.go  8 tests (incluye test de concurrencia)
+client/handler/cursor_handler.go                 3 handlers HTTP
+client/handler/cursor_handler_test.go            12 tests de integración HTTP
+```
+
+## Archivos modificados (backend)
+
+```
+domain/errors/errors.go                     +ErrSeqExceedsLast
+client/handler/conversation_handler.go      +cursorRepo; +unread_count en listado; +ErrSeqExceedsLast en mapConversationError
+client/handler/conversation_handler_test.go  newTestConvRouter con cursorRepo; +TestHandleListConversations_UnreadCount
+client/server.go                            NewRouter recibe cursorHandler; +3 rutas
+main.go                                     +cursorRepo, 3 use cases de cursor, cursorHandler
+```
+
+## Cobertura de tests (backend)
+
+121 tests en total (74 acumulados hasta Fase 3 + 47 nuevos en Fase 4). Todos pasan con `go test ./...`.
