@@ -1,3 +1,10 @@
+// Capa: client/handler
+//
+// Handler HTTP para operaciones sobre usuarios.
+// HandleCreateUser recibe POST /users con {"name": "..."}, delega en CreateUserUseCase
+// y responde 201 con el usuario creado, o 400 si el nombre no cumple las reglas.
+// HandleListUsers responde GET /users con el listado completo de usuarios registrados.
+// Ninguno de estos endpoints requiere autenticación (no usan RequireUserID).
 package handler
 
 import (

@@ -1,3 +1,10 @@
+// Capa: client/repository/memory
+//
+// Implementación en memoria de UserRepository.
+// Usa un map[string]User protegido por sync.RWMutex para ser seguro ante accesos
+// concurrentes. Es la implementación de desarrollo y testing: no persiste datos
+// entre reinicios del proceso. Para producción, se reemplaza por una implementación
+// SQL sin modificar nada en domain/ ni en app/.
 package memory
 
 import (

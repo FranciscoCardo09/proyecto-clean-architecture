@@ -1,3 +1,6 @@
+// Tests de la entidad User.
+// Verifica todas las condiciones de NewUser: longitud mínima y máxima del nombre,
+// soporte de caracteres Unicode y generación de ID. Cada test es independiente.
 package entities
 
 import (

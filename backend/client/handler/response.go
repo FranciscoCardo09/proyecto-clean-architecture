@@ -1,3 +1,9 @@
+// Capa: client/handler
+//
+// Helpers de respuesta HTTP compartidos por todos los handlers.
+// writeJSON serializa cualquier valor a JSON y escribe el status code.
+// writeError construye el envelope {"error": "..."} estándar del sistema.
+// Centralizar aquí evita que cada handler reimplemente el mismo patrón.
 package handler
 
 import (

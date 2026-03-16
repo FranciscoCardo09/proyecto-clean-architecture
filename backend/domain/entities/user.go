@@ -1,3 +1,9 @@
+// Capa: domain/entities
+//
+// Define la entidad User: la unidad de identidad del sistema.
+// Un User tiene un ID único (UUID) y un nombre validado (2–30 caracteres, UTF-8).
+// NewUser es el único punto de creación válido; garantiza invariantes desde el origen.
+// Esta entidad no sabe nada de HTTP, base de datos ni casos de uso.
 package entities
 
 import (

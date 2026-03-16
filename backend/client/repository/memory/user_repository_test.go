@@ -1,3 +1,5 @@
+// Tests del repositorio en memoria de usuarios.
+// Verifica Save+FindAll, Save+FindByID y el error ErrUserNotFound cuando el ID no existe.
 package memory
 
 import (

@@ -1,3 +1,6 @@
+// Tests del caso de uso ListUsers.
+// Verifica que devuelve slice vacío cuando no hay usuarios y la cantidad correcta
+// cuando existen registros previos en el repositorio.
 package usecases
 
 import (

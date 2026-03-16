@@ -1,3 +1,8 @@
+// Capa: app/usecases
+//
+// Caso de uso: listar todos los usuarios registrados en el sistema.
+// Delega directamente en el repositorio; no aplica filtros ni paginación en esta fase.
+// Usado principalmente para que el frontend pueda buscar a quién iniciar una conversación.
 package usecases
 
 import (

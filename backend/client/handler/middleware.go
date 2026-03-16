@@ -1,3 +1,10 @@
+// Capa: client/handler
+//
+// Middleware HTTP del sistema.
+// RequireUserID extrae el header X-User-ID de cada request y lo inyecta en el contexto.
+// Todos los endpoints protegidos usan este middleware; si el header falta, responde 400
+// antes de llegar al handler. UserIDFromContext es el punto de lectura centralizado
+// para que los handlers obtengan el ID del usuario autenticado.
 package handler
 
 import (

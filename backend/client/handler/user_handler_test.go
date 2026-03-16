@@ -1,3 +1,7 @@
+// Tests del handler HTTP de usuarios.
+// Cubre HandleCreateUser (nombre válido → 201, nombre inválido → 400),
+// HandleListUsers (vacío, con usuarios) y el middleware RequireUserID
+// (header ausente → 400, header presente → ID en contexto).
 package handler
 
 import (

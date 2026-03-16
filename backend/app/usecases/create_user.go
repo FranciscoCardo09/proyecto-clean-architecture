@@ -1,3 +1,9 @@
+// Capa: app/usecases
+//
+// Caso de uso: crear un nuevo usuario.
+// Orquesta la validación del nombre (delegada a la entidad User) y la persistencia
+// en el repositorio. Es el único camino válido para registrar un usuario en el sistema.
+// Si el nombre no cumple las reglas, el error llega desde el dominio sin modificaciones.
 package usecases
 
 import (

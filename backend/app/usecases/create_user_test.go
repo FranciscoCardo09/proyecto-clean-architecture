@@ -1,3 +1,6 @@
+// Tests del caso de uso CreateUser.
+// Verifica el happy path (nombre válido, usuario persiste en repo) y el rechazo
+// de nombres inválidos propagando ErrInvalidName desde el dominio.
 package usecases
 
 import (
